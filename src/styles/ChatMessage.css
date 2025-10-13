@@ -1,0 +1,66 @@
+/* Estilo completo para cada mensagem no chat */
+.message-wrapper {
+  display: flex;
+  gap: 0.75rem;
+  max-width: 75%;
+  margin-bottom: 1.5rem;
+  align-items: flex-end; /* Alinha o avatar com a parte de baixo da mensagem */
+}
+
+.chat-message-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--color-gold-dark);
+  cursor: pointer;
+  transition: border-color 0.3s;
+}
+
+/* Efeito hover no avatar (apenas para outros usuários) */
+.message-wrapper.received .chat-message-avatar:hover {
+  border-color: var(--color-cyan);
+}
+
+.chat-message-container {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--color-gold-dark);
+  background: linear-gradient(135deg, rgba(10, 20, 40, 0.4), rgba(15, 32, 39, 0.2));
+  backdrop-filter: blur(3px);
+  width: 100%;
+}
+
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+}
+
+.message-nickname { font-weight: 700; font-size: 1rem; color: var(--color-text-light); }
+.message-elo-badge {
+  background: var(--color-gold); color: #010a13;
+  font-size: 0.7rem; font-weight: 600;
+  padding: 2px 6px; border-radius: 4px;
+}
+
+.message-body p { margin: 0; color: var(--color-text); line-height: 1.6; word-wrap: break-word; }
+.message-footer { font-size: 0.7rem; color: var(--color-text); opacity: 0.6; margin-top: 0.5rem; }
+
+/* Mensagens Recebidas */
+.message-wrapper.received { align-self: flex-start; }
+.chat-message-container.received { clip-path: polygon(0 0, 100% 0, 100% 85%, 95% 100%, 0 100%); }
+.chat-message-container.received .message-footer { text-align: left; }
+
+/* Mensagens Enviadas */
+.message-wrapper.sent { align-self: flex-end; flex-direction: row-reverse; }
+.chat-message-container.sent {
+  background: linear-gradient(135deg, rgba(10, 200, 185, 0.2), rgba(10, 200, 185, 0.05));
+  border-color: var(--color-cyan);
+  clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 5% 100%, 0% 85%);
+}
+.chat-message-container.sent .message-header { justify-content: flex-end; flex-direction: row-reverse; }
+.chat-message-container.sent .message-footer { text-align: right; }

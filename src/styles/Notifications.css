@@ -1,0 +1,57 @@
+/* Este arquivo customiza a aparência da biblioteca react-toastify */
+
+/* O container do "toast" (a notificação) */
+.Toastify__toast {
+  background: linear-gradient(135deg, rgba(10, 20, 40, 0.9), rgba(1, 10, 19, 0.95));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--color-text-light);
+  border: 1px solid var(--color-gold-dark);
+  border-radius: 8px !important; /* !important é necessário para sobrescrever o estilo da lib */
+  font-family: var(--font-body);
+  box-shadow: 0 0 20px rgba(0,0,0,0.5);
+}
+
+/* O corpo da mensagem */
+.Toastify__toast-body {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* O ícone que aparece ao lado (sucesso, erro, etc.) */
+.Toastify__toast-icon {
+  width: 24px !important;
+}
+
+/* Barra de progresso (a linha que diminui com o tempo) */
+.Toastify__progress-bar {
+  height: 3px !important;
+}
+
+/* Estilo para notificações de SUCESSO */
+.Toastify__progress-bar--success {
+  background: var(--color-cyan) !important;
+  box-shadow: 0 0 10px var(--color-cyan);
+}
+.Toastify__toast--success {
+  border-left: 4px solid var(--color-cyan);
+}
+
+/* Estilo para notificações de ERRO */
+.Toastify__progress-bar--error {
+  background: #f44336 !important;
+  box-shadow: 0 0 10px #f44336;
+}
+.Toastify__toast--error {
+  border-left: 4px solid #f44336;
+}
+
+/* Botão de fechar (o 'x') */
+.Toastify__close-button {
+  color: var(--color-text);
+  opacity: 0.7;
+}
+.Toastify__close-button:hover {
+  opacity: 1;
+  color: var(--color-text-light);
+}

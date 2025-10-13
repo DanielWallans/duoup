@@ -1,0 +1,91 @@
+/* Reset e configurações globais */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', 'Roboto', 'Arial', sans-serif;
+  overflow-x: hidden;
+}
+
+/* Página inicial - Container principal */
+.pagina-inicial {
+  min-height: 100vh;
+  background: #0a1428;
+  background-image: url('https://images.contentstack.io/v3/assets/blt731acb42bb3d1659/blt570145160dd39dca/5db05fa8347d1c6baa57be25/RiotX_Arcane_Animated_HP_Header_Desktop.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Overlay escuro para legibilidade */
+.overlay-escuro {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    135deg,
+    rgba(10, 20, 40, 0.92) 0%,
+    rgba(10, 20, 40, 0.85) 50%,
+    rgba(15, 25, 45, 0.9) 100%
+  );
+  z-index: 1;
+}
+
+/* Conteúdo principal */
+.conteudo-principal {
+  position: relative;
+  z-index: 2;
+  max-width: 1200px;
+  width: 100%;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+}
+
+/* Seção do título */
+.secao-titulo {
+  text-align: center;
+  max-width: 800px;
+}
+
+.titulo-principal {
+  font-size: 4rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 20px;
+  text-shadow: 0 0 20px rgba(200, 170, 110, 0.5),
+               0 0 40px rgba(200, 170, 110, 0.3);
+  line-height: 1.2;
+}
+
+.destaque-hextech {
+  color: #c8aa6e;
+  background: linear-gradient(135deg, #c8aa6e 0%, #f0e6d2 50%, #c8aa6e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  position: relative;
+  display: inline-block;
+}
+
+.subtitulo {
+  font-size: 1.25rem;
+  color: #a09b8c;
+  line-height: 1.6;
+  max-width: 600px;
+  margin: 0 auto;
+}
+/* Observação: estilos do formulário foram movidos para src/styles/LoginForm.css */

@@ -1,0 +1,25 @@
+/* Adicione este código ao seu CSS principal, como o index.css */
+
+/* Estilo para a tela de loading */
+.loading-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  background-color: #010a13;
+  color: #c8aa6e;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.5rem;
+}
+
+/* Estrutura principal da aplicação */
+.app-container {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+}
+
+.main-content {
+  width: 100%;
+}

@@ -1,0 +1,116 @@
+.edit-profile-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(1, 10, 19, 0.8);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.edit-profile-modal {
+  width: 90%; max-width: 600px; max-height: 90vh;
+  overflow-y: auto;
+  background: rgba(10, 20, 40, 0.8);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border: 1px solid var(--color-gold);
+  border-radius: 8px;
+  padding: 1.5rem 2rem;
+  color: var(--color-text-light);
+  font-family: var(--font-body);
+  outline: none;
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--color-gold-dark);
+  padding-bottom: 1rem;
+  margin-bottom: 1.5rem;
+}
+.modal-header h2 { margin: 0; font-family: var(--font-title); color: var(--color-gold); }
+.close-button {
+  background: none; border: none;
+  color: var(--color-text);
+  font-size: 2rem;
+  cursor: pointer;
+  line-height: 1;
+  transition: color 0.3s ease;
+}
+.close-button:hover { color: var(--color-text-light); }
+.modal-form { display: flex; flex-direction: column; gap: 1.5rem; }
+.form-group { display: flex; flex-direction: column; gap: 0.5rem; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.form-group label { font-weight: 600; color: var(--color-cyan); }
+.form-group input, .form-group textarea, .form-group select {
+  width: 100%; box-sizing: border-box;
+  background-color: rgba(1, 10, 19, 0.5);
+  border: 1px solid var(--color-gold-dark);
+  border-radius: 4px;
+  padding: 0.75rem;
+  color: var(--color-text-light);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+  outline: none;
+  border-color: var(--color-gold);
+  box-shadow: 0 0 10px -2px var(--color-gold);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.modal-actions button {
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 4px;
+  font-weight: bold;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+.button-primary { background-color: var(--color-gold); color: var(--color-background); }
+.button-primary:hover { background-color: var(--color-text-light); }
+.button-secondary { background: transparent; border: 1px solid var(--color-text); color: var(--color-text); }
+.button-secondary:hover { background: var(--color-text); color: var(--color-background); }
+.roles-button-container { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.role-select-button {
+  background: rgba(1, 10, 19, 0.5);
+  border: 1px solid var(--color-gold-dark);
+  color: var(--color-text);
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+.role-select-button:hover { border-color: var(--color-gold); }
+.role-select-button.primary { color: var(--color-cyan); border-color: var(--color-cyan); box-shadow: 0 0 8px -2px var(--color-cyan); }
+.role-select-button.secondary { color: var(--color-gold); border-color: var(--color-gold); }
+
+/* ESTILOS PARA OS NOVOS CAMPOS DE CAMPEÕES */
+.champions-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  background-color: rgba(1, 10, 19, 0.5);
+  padding: 1rem;
+  border-radius: 4px;
+  border: 1px solid var(--color-gold-dark);
+}
+.champion-input-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.5fr;
+  gap: 0.75rem;
+}
+.champion-input-row input, .champion-input-row select {
+  background-color: rgba(1, 10, 19, 0.8) !important;
+  text-align: center;
+}
+.champion-input-row select { cursor: pointer; }

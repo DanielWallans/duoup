@@ -1,0 +1,32 @@
+/* Adicione ao seu index.css ou App.css */
+
+body {
+  /* Garante que as variáveis de fonte e cor estejam disponíveis globalmente */
+  --color-background: #010a13;
+  --color-dark-blue: #0a1428;
+  --color-cyan: #0ac8b9;
+  --color-gold: #c8aa6e;
+  --color-gold-dark: #463714;
+  --color-text: #a09b8c;
+  --color-text-light: #f0e6d2;
+  --font-title: 'Orbitron', sans-serif;
+  --font-body: 'Rajdhani', sans-serif;
+}
+
+.loading-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--color-background);
+  color: var(--color-gold);
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+}
+
+.app-container {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+}
