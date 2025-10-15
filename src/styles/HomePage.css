@@ -19,16 +19,16 @@
 .terminal-layout {
   flex-grow: 1;
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 240px 1fr; 
   gap: 2rem;
   padding: 2rem;
   padding-top: 100px;
-  /* CORREÇÃO: Garante que o layout não ultrapasse a altura da tela */
-  height: 100vh;
+  height: 100%;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
-/* Painel de Usuários (À ESQUERDA) */
+/* Painel de Utilizadores (À ESQUERDA) */
 .online-users-panel {
   background: rgba(10, 20, 40, 0.3);
   border: 1px solid var(--color-gold-dark);
@@ -45,7 +45,7 @@
   text-align: center;
   border-bottom: 1px solid var(--color-gold-dark);
   background: rgba(0,0,0,0.2);
-  flex-shrink: 0; /* Impede que o título encolha */
+  flex-shrink: 0;
 }
 .user-list {
   flex-grow: 1;
@@ -74,10 +74,14 @@
 .user-list-item span {
   color: var(--color-text-light);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .status-indicator {
   margin-left: auto;
   font-size: 0.6rem;
+  flex-shrink: 0;
 }
 .status-indicator.online { color: #4caf50; }
 
@@ -85,7 +89,6 @@
 .chat-window-terminal {
   display: flex;
   flex-direction: column;
-  /* CORREÇÃO: Impede que o container cresça indefinidamente */
   overflow: hidden;
   height: 100%;
 }
@@ -94,23 +97,28 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 0 1rem;
+  padding-right: 1rem;
 }
 .message-feed-terminal::-webkit-scrollbar { width: 8px; }
 .message-feed-terminal::-webkit-scrollbar-track { background: transparent; }
 .message-feed-terminal::-webkit-scrollbar-thumb { background: var(--color-gold-dark); border-radius: 4px; }
 
-/* Input de Mensagem */
+
+/* ================================================================== */
+/* AQUI ESTÁ A CORREÇÃO: Estilos corretos para a área de input        */
+/* ================================================================== */
+.message-input-area {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background);
+  border-top: 1px solid var(--color-cyan);
+  box-shadow: 0 -10px 20px -5px rgba(10, 200, 185, 0.1);
+}
 .message-input-form-terminal {
   display: flex;
   gap: 1rem;
   padding: 1rem;
-  margin-top: 1rem;
-  border-top: 1px solid var(--color-cyan);
-  background: var(--color-background);
-  box-shadow: 0 -10px 20px -5px rgba(10, 200, 185, 0.1);
-  /* CORREÇÃO: Impede que o formulário seja "esmagado" pelo feed de mensagens */
-  flex-shrink: 0;
 }
 .message-input-terminal {
   flex-grow: 1;
@@ -141,8 +149,6 @@
 .login-prompt-bar {
   display: flex;
   padding: 1rem;
-  margin-top: 1rem;
-  border-top: 1px solid var(--color-gold-dark);
   flex-shrink: 0;
 }
 .login-prompt-button {
@@ -160,4 +166,33 @@
 .login-prompt-button:hover {
   background-color: #fff;
   box-shadow: 0 0 15px var(--color-cyan);
+}
+.reply-preview-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background-color: rgba(10, 20, 40, 0.5);
+  overflow: hidden;
+}
+.reply-preview-content span {
+  font-size: 0.8rem;
+  color: var(--color-text);
+}
+.reply-preview-content p {
+  margin: 0;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 400px;
+  color: var(--color-text-light);
+}
+.cancel-reply-button {
+  background: none;
+  border: none;
+  color: var(--color-text);
+  font-size: 1.2rem;
+  cursor: pointer;
+  padding: 0.5rem;
 }
