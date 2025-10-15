@@ -15,7 +15,7 @@ const Header = ({ user }) => {
   const handleLogout = async () => {
     try {
       await signOut(auth);
-      navigate('/login'); // Redireciona para a página de login após o logout
+      navigate('/login');
     } catch (error) {
       console.error('Erro ao fazer logout:', error);
     }
@@ -42,10 +42,18 @@ const Header = ({ user }) => {
         transition={{ duration: 0.5, delay: 0.4 }}
       >
         <Link to="/home" className="nav-link"><span>Home</span></Link>
+        
         {user && (
-          <Link to={`/profile/${user.uid}`} className="nav-link">
-            <span>Meu Perfil</span>
-          </Link>
+          <>
+            <Link to={`/profile/${user.uid}`} className="nav-link">
+              <span>Meu Perfil</span>
+            </Link>
+            
+            {/* 3. ADICIONAR O NOVO LINK PARA O CLASH */}
+            <Link to="/clash" className="nav-link">
+              <span>Clash</span>
+            </Link>
+          </>
         )}
       </motion.nav>
 
@@ -56,7 +64,6 @@ const Header = ({ user }) => {
         transition={{ duration: 0.5, delay: 0.6 }}
       >
         {user && user.nickname ? (
-          // SE ESTIVER LOGADO: Mostra o nickname e o dropdown
           <>
             <button className="user-nickname-button" onClick={() => setDropdownOpen(!isDropdownOpen)}>
               {user.nickname}
@@ -81,7 +88,6 @@ const Header = ({ user }) => {
             </AnimatePresence>
           </>
         ) : (
-          // SE FOR VISITANTE: Mostra os botões de Login/Cadastro
           <div className="visitor-actions">
             <Link to="/login" className="login-button">Entrar / Cadastrar</Link>
           </div>

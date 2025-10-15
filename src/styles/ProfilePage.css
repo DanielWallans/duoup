@@ -328,3 +328,43 @@
   font-size: 0.9rem;
   color: var(--color-text);
 }
+
+.profile-actions-container {
+  position: absolute;
+  top: 2rem;
+  right: 2rem;
+  display: flex;
+  gap: 1rem;
+  z-index: 20;
+}
+
+.profile-action-button {
+  background: var(--color-gold);
+  color: var(--color-background, #010a13); /* Fallback color */
+  border: none;
+  border-radius: 4px;
+  padding: 0.6rem 1rem;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.3s ease;
+}
+.profile-action-button:hover {
+  background: var(--color-cyan);
+  color: var(--color-background, #010a13);
+  box-shadow: 0 0 15px var(--color-cyan);
+}
+
+.profile-action-button.leave-feedback {
+  background-color: transparent;
+  border: 1px solid var(--color-cyan);
+  color: var(--color-cyan);
+}
+.profile-action-button.leave-feedback:hover {
+  background-color: var(--color-cyan);
+  color: var(--color-dark-blue);
+}

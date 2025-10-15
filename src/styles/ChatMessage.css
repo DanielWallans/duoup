@@ -1,61 +1,30 @@
-/* Estilo completo para cada mensagem no chat */
 .message-wrapper {
-  display: flex;
-  gap: 0.75rem;
-  max-width: 75%;
-  margin-bottom: 1.5rem;
-  align-items: flex-end; /* Alinha o avatar com a parte de baixo da mensagem */
+  display: flex; gap: 0.75rem; max-width: 75%;
+  margin-bottom: 1.5rem; align-items: flex-end; position: relative;
 }
-
 .chat-message-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 2px solid var(--color-gold-dark);
-  cursor: pointer;
-  transition: border-color 0.3s;
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 2px solid var(--color-gold-dark); cursor: pointer;
+  transition: border-color 0.3s; object-fit: cover;
 }
-
-/* Efeito hover no avatar (apenas para outros usuários) */
-.message-wrapper.received .chat-message-avatar:hover {
-  border-color: var(--color-cyan);
-}
-
+.message-wrapper.received .chat-message-avatar:hover { border-color: var(--color-cyan); }
 .chat-message-container {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  padding: 0.75rem 1.25rem;
-  border: 1px solid var(--color-gold-dark);
+  display: flex; flex-direction: column; position: relative;
+  padding: 0.75rem 1.25rem; border: 1px solid var(--color-gold-dark);
   background: linear-gradient(135deg, rgba(10, 20, 40, 0.4), rgba(15, 32, 39, 0.2));
-  backdrop-filter: blur(3px);
-  width: 100%;
+  backdrop-filter: blur(3px); width: 100%;
 }
-
-.message-header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-  cursor: pointer;
-}
-
+.message-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; cursor: pointer; }
 .message-nickname { font-weight: 700; font-size: 1rem; color: var(--color-text-light); }
 .message-elo-badge {
-  background: var(--color-gold); color: #010a13;
-  font-size: 0.7rem; font-weight: 600;
-  padding: 2px 6px; border-radius: 4px;
+  background: var(--color-gold); color: #010a13; font-size: 0.7rem;
+  font-weight: 600; padding: 2px 6px; border-radius: 4px;
 }
-
 .message-body p { margin: 0; color: var(--color-text); line-height: 1.6; word-wrap: break-word; }
 .message-footer { font-size: 0.7rem; color: var(--color-text); opacity: 0.6; margin-top: 0.5rem; }
-
-/* Mensagens Recebidas */
 .message-wrapper.received { align-self: flex-start; }
 .chat-message-container.received { clip-path: polygon(0 0, 100% 0, 100% 85%, 95% 100%, 0 100%); }
 .chat-message-container.received .message-footer { text-align: left; }
-
-/* Mensagens Enviadas */
 .message-wrapper.sent { align-self: flex-end; flex-direction: row-reverse; }
 .chat-message-container.sent {
   background: linear-gradient(135deg, rgba(10, 200, 185, 0.2), rgba(10, 200, 185, 0.05));
@@ -64,3 +33,77 @@
 }
 .chat-message-container.sent .message-header { justify-content: flex-end; flex-direction: row-reverse; }
 .chat-message-container.sent .message-footer { text-align: right; }
+
+/* ESTILOS PARA REAÇÕES E RESPOSTAS */
+.emoji-picker {
+  position: absolute; top: -20px;
+  background: var(--color-dark-blue); border: 1px solid var(--color-gold-dark);
+  border-radius: 20px; padding: 0.25rem 0.5rem;
+  display: flex; align-items: center; gap: 0.5rem;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.5); z-index: 10;
+}
+.message-wrapper.sent .emoji-picker { right: 1.5rem; }
+.message-wrapper.received .emoji-picker { left: 1.5rem; }
+
+.emoji-option, .reply-button {
+  background: none; border: none; font-size: 1.2rem;
+  cursor: pointer; transition: transform 0.2s ease; padding: 0.2rem;
+}
+.emoji-option:hover, .reply-button:hover { transform: scale(1.3); }
+.emoji-option.reacted { filter: saturate(1.8) brightness(1.1); transform: scale(1.2); }
+.reply-button { color: var(--color-text); border-left: 1px solid var(--color-gold-dark); margin-left: 0.25rem; padding-left: 0.75rem; }
+
+.reactions-display { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.reaction-badge {
+  display: flex; align-items: center; gap: 0.3rem;
+  background: rgba(10, 20, 40, 0.6); border: 1px solid var(--color-gold-dark);
+  border-radius: 10px; padding: 2px 8px; font-size: 0.8rem;
+  color: var(--color-text); font-weight: 600;
+}
+.reaction-badge.reacted {
+  background: var(--color-cyan); border-color: var(--color-cyan);
+  color: var(--color-dark-blue); box-shadow: 0 0 5px var(--color-cyan);
+}
+.reaction-badge-wrapper { position: relative; }
+.reaction-tooltip {
+  position: absolute; bottom: calc(100% + 8px); left: 50%;
+  transform: translateX(-50%); background: var(--color-background);
+  border: 1px solid var(--color-gold-dark); border-radius: 6px;
+  padding: 0.5rem; box-shadow: 0 4px 15px rgba(0,0,0,0.6); z-index: 20;
+  display: flex; flex-direction: column; min-width: 150px;
+}
+.tooltip-user-link {
+  color: var(--color-text); text-decoration: none; padding: 0.4rem 0.6rem;
+  border-radius: 4px; font-weight: 600; white-space: nowrap; transition: all 0.2s ease;
+}
+.tooltip-user-link:hover { background-color: rgba(200, 170, 110, 0.1); color: var(--color-text-light); }
+
+/* ESTILOS PARA A CITAÇÃO DA RESPOSTA */
+.reply-quote {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  opacity: 0.8;
+}
+.reply-line {
+  width: 3px;
+  background-color: var(--color-gold);
+  border-radius: 3px;
+}
+.reply-content {
+  display: flex;
+  flex-direction: column;
+}
+.reply-user {
+  font-size: 0.8rem;
+  font-weight: bold;
+  color: var(--color-gold);
+}
+.reply-text {
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+  margin: 0;
+}

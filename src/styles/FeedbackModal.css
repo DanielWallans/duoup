@@ -1,0 +1,53 @@
+.feedback-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(1, 10, 19, 0.85);
+  z-index: 3000;
+  display: flex; align-items: center; justify-content: center;
+}
+.feedback-modal {
+  width: 90%; max-width: 500px;
+  background: var(--color-dark-blue);
+  border: 1px solid var(--color-gold);
+  border-radius: 8px;
+  color: var(--color-text-light);
+  font-family: var(--font-body);
+  outline: none;
+  padding: 1.5rem 2rem;
+  box-shadow: 0 0 30px rgba(0,0,0,0.5);
+}
+.feedback-header {
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid var(--color-gold-dark);
+  padding-bottom: 1rem; margin-bottom: 1.5rem;
+}
+.feedback-header h2 {
+  margin: 0; font-family: var(--font-title);
+  color: var(--color-text-light); font-size: 1.5rem;
+}
+.feedback-header h2 strong { color: var(--color-cyan); }
+.close-button {
+  background: none; border: none; color: var(--color-text); font-size: 2rem;
+  cursor: pointer; line-height: 1; transition: color 0.3s ease;
+}
+.close-button:hover { color: var(--color-text-light); }
+.feedback-options-container { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.feedback-button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.5rem; background: rgba(1, 10, 19, 0.5);
+  border: 1px solid var(--color-gold-dark); border-radius: 6px;
+  padding: 1.5rem; cursor: pointer; transition: all 0.3s ease;
+}
+.feedback-icon { font-size: 2rem; transition: transform 0.3s ease; }
+.feedback-text { font-family: var(--font-body); font-size: 1rem; font-weight: 600; }
+.feedback-button.positive { color: var(--color-cyan); }
+.feedback-button.positive:hover {
+  background: rgba(10, 200, 185, 0.1); border-color: var(--color-cyan);
+  box-shadow: 0 0 15px -5px var(--color-cyan);
+}
+.feedback-button.positive:hover .feedback-icon { transform: scale(1.2); }
+.feedback-button.negative { color: #f44336; }
+.feedback-button.negative:hover {
+  background: rgba(244, 67, 54, 0.1); border-color: #f44336;
+  box-shadow: 0 0 15px -5px #f44336;
+}
+.feedback-button.negative:hover .feedback-icon { transform: scale(1.2); }

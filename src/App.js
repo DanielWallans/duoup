@@ -4,18 +4,19 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from './firebase';
 import { doc, getDoc } from 'firebase/firestore';
 
-// 1. Importações do Toastify
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-
-// Importe suas páginas e componentes
+// Páginas e Componentes
 import LandingPage from './pages/LandingPage';
 import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
+import ClashPage from './pages/ClashPage'; // 1. IMPORTAR A NOVA PÁGINA
 
-// Componente para gerenciar rotas protegidas
+// Notificações
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+import './styles/Notifications.css';
+
 const ProtectedRoute = ({ user, children }) => {
   const location = useLocation();
   if (!user) { return <Navigate to="/login" replace />; }
@@ -47,13 +48,12 @@ function App() {
   }, []);
 
   if (loading) {
-    return <div className="loading-screen">Carregando DuoUp...</div>;
+    return <div className="loading-screen">A carregar DuoUp...</div>;
   }
 
   return (
     <Router>
       <div className="app-container">
-        {/* 2. Container das notificações Toast, configurado para o tema escuro */}
         <ToastContainer
           position="bottom-right"
           autoClose={4000}
@@ -66,19 +66,23 @@ function App() {
           pauseOnHover
           theme="dark"
         />
-
-        <main className="main-content">
-          <Routes>
-            <Route path="/login" element={!user ? <LandingPage /> : <Navigate to="/home" />} />
-            <Route path="/home" element={<HomePage user={user} />} />
-            <Route path="/create-profile" element={user && !user.nickname ? <CreateProfile /> : <Navigate to="/home" />} />
-            <Route 
-              path="/profile/:userId" 
-              element={<ProtectedRoute user={user}><ProfilePage user={user} /></ProtectedRoute>} 
-            />
-            <Route path="/" element={<Navigate to="/home" />} />
-          </Routes>
-        </main>
+        <Routes>
+          <Route path="/login" element={!user ? <LandingPage /> : <Navigate to="/home" />} />
+          <Route path="/home" element={<HomePage user={user} />} />
+          <Route path="/create-profile" element={user && !user.nickname ? <CreateProfile /> : <Navigate to="/home" />} />
+          <Route 
+            path="/profile/:userId" 
+            element={<ProtectedRoute user={user}><ProfilePage user={user} /></ProtectedRoute>} 
+          />
+          
+          {/* 2. ADICIONAR A NOVA ROTA PARA O CLASH */}
+          <Route 
+            path="/clash" 
+            element={<ProtectedRoute user={user}><ClashPage user={user} /></ProtectedRoute>} 
+          />
+          
+          <Route path="/" element={<Navigate to="/home" />} />
+        </Routes>
         
         {user && <SocialBar user={user} />}
       </div>
@@ -87,3 +91,4 @@ function App() {
 }
 
 export default App;
+
