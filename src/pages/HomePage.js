@@ -7,8 +7,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
 import '../styles/HomePage.css';
 
-import { db } from '../firebase';
-import { collection, query, onSnapshot, orderBy, addDoc, serverTimestamp, getDocs, limit, doc, getDoc, updateDoc, arrayUnion, arrayRemove, setDoc } from 'firebase/firestore';
+// Importações do Firebase para o frontend
+import { db, auth } from '../firebase';
+import { collection, query, onSnapshot, orderBy, addDoc, serverTimestamp, getDocs, limit, doc, getDoc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { toast } from 'react-toastify';
 
 const HomePage = ({ user }) => {
@@ -55,29 +56,37 @@ const HomePage = ({ user }) => {
   };
   const closePopover = () => { setPopover({ visible: false, userData: null, position: { x: 0, y: 0 } }); };
 
+  // Função que chama o backend
   const handleAddFriend = async (targetId) => {
-    if (!user) return toast.error("Precisa de estar logado para adicionar amigos.");
-    if (!targetId || user.uid === targetId) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      return toast.error("Você precisa de estar logado para adicionar amigos.");
+    }
+    if (!targetId || currentUser.uid === targetId) return;
+
     try {
-      const currentUserFriendRef = doc(db, 'users', user.uid, 'friends', targetId);
-      const targetUserFriendRef = doc(db, 'users', targetId, 'friends', user.uid);
-      await setDoc(currentUserFriendRef, { status: 'pending_sent', since: serverTimestamp() });
-      await setDoc(targetUserFriendRef, { status: 'pending_received', since: serverTimestamp() });
-      toast.success('Pedido de amizade enviado!');
+      const response = await fetch('http://localhost:4000/api/friends/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentUserUid: currentUser.uid,
+          targetUserId: targetId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) { throw new Error(data.error || 'Ocorreu um erro.'); }
+      toast.success(data.message);
     } catch (error) {
-      console.error("Erro ao adicionar amigo:", error);
-      toast.error('Não foi possível enviar o pedido.');
+      console.error("Erro ao adicionar amigo (frontend):", error);
+      toast.error(error.message);
     }
   };
-
+  
   const handleSetReply = (message) => { setReplyingTo(message); };
   const cancelReply = () => { setReplyingTo(null); };
-
+  
   const handleReaction = async (messageId, emoji) => {
-    if (!user) {
-      toast.error("Você precisa de estar logado para reagir.");
-      return;
-    }
+    if (!user) return;
     const messageRef = doc(db, 'general-chat', messageId);
     try {
       const docSnap = await getDoc(messageRef);
@@ -89,19 +98,17 @@ const HomePage = ({ user }) => {
       const userReactionIndex = reactorsForEmoji.findIndex(reactor => reactor.uid === user.uid);
 
       if (userReactionIndex > -1) {
-        // Se o utilizador já reagiu, remove a reação
         const userReaction = reactorsForEmoji[userReactionIndex];
         await updateDoc(messageRef, { [`reactions.${emoji}`]: arrayRemove(userReaction) });
       } else {
-        // Se não, adiciona a reação
         await updateDoc(messageRef, { [`reactions.${emoji}`]: arrayUnion({ uid: user.uid, nickname: user.nickname }) });
       }
     } catch (error) {
-      console.error("Erro ao reagir à mensagem:", error);
-      toast.error("Não foi possível adicionar a sua reação.");
+      console.error("Erro ao reagir:", error);
+      toast.error("Não foi possível reagir.");
     }
   };
-
+  
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (newMessage.trim() === '' || !user) return;
@@ -197,4 +204,3 @@ const HomePage = ({ user }) => {
   );
 };
 export default HomePage;
-

@@ -4,3 +4,5 @@
 .DS_Store
 build/
 dist/
+# Ignorar a chave de serviço do Firebase do backend
+backend/serviceAccountKey.json

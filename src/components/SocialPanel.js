@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FaCircle, FaCheck, FaTimes } from 'react-icons/fa';
-import { db } from '../firebase';
-import { collection, onSnapshot, query, doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db, auth } from '../firebase';
+import { collection, onSnapshot, query, doc, getDoc } from 'firebase/firestore';
 import { toast } from 'react-toastify';
 import '../styles/SocialPanel.css';
 
@@ -11,26 +11,20 @@ const SocialPanel = ({ user, onUserClick }) => {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Efeito para "ouvir" a lista de amigos e pedidos em tempo real
   useEffect(() => {
     if (!user) return;
-
     setLoading(true);
     const friendsQuery = query(collection(db, 'users', user.uid, 'friends'));
-
     const unsubscribe = onSnapshot(friendsQuery, async (snapshot) => {
       const friendsData = [];
       const requestsData = [];
-
       const promises = snapshot.docs.map(async (friendDoc) => {
         const friendId = friendDoc.id;
         const friendStatus = friendDoc.data().status;
         const userProfileRef = doc(db, 'users', friendId);
         const userProfileSnap = await getDoc(userProfileRef);
-
         if (userProfileSnap.exists()) {
           const friendProfile = { uid: friendId, ...userProfileSnap.data() };
-          
           if (friendStatus === 'pending_received') {
             requestsData.push(friendProfile);
           } else if (friendStatus === 'friends') {
@@ -42,35 +36,49 @@ const SocialPanel = ({ user, onUserClick }) => {
       setFriends(friendsData);
       setRequests(requestsData);
       setLoading(false);
+    }, (error) => {
+        console.error("Erro ao buscar lista de amigos:", error);
+        setLoading(false);
     });
-
     return () => unsubscribe();
   }, [user]);
 
-  // FUNÇÃO ATUALIZADA: para aceitar um pedido de amizade
   const handleAccept = async (requesterId) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     try {
-      const currentUserFriendRef = doc(db, 'users', user.uid, 'friends', requesterId);
-      const requesterFriendRef = doc(db, 'users', requesterId, 'friends', user.uid);
-      // Atualiza o status de ambos para 'friends'
-      await updateDoc(currentUserFriendRef, { status: 'friends' });
-      await updateDoc(requesterFriendRef, { status: 'friends' });
-      toast.success("Pedido de amizade aceite!");
+      const response = await fetch('http://localhost:4000/api/friends/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentUserUid: currentUser.uid,
+          requesterId: requesterId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      toast.success(data.message);
     } catch (error) {
       console.error("Erro ao aceitar amizade:", error);
       toast.error("Não foi possível aceitar o pedido.");
     }
   };
 
-  // FUNÇÃO ATUALIZADA: para recusar/remover um pedido de amizade
   const handleDecline = async (requesterId) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     try {
-      const currentUserFriendRef = doc(db, 'users', user.uid, 'friends', requesterId);
-      const requesterFriendRef = doc(db, 'users', requesterId, 'friends', user.uid);
-      // Apaga a relação de amizade para ambos os utilizadores
-      await deleteDoc(currentUserFriendRef);
-      await deleteDoc(requesterFriendRef);
-      toast.info("Pedido de amizade recusado.");
+      const response = await fetch('http://localhost:4000/api/friends/decline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentUserUid: currentUser.uid,
+          requesterId: requesterId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      toast.info(data.message);
     } catch (error) {
       console.error("Erro ao recusar amizade:", error);
       toast.error("Não foi possível recusar o pedido.");
@@ -106,7 +114,6 @@ const SocialPanel = ({ user, onUserClick }) => {
                       <img src={friend.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={friend.nickname} />
                       <div className="panel-user-info">
                         <span>{friend.nickname}</span>
-                        {/* Status (online/offline) será uma funcionalidade futura */}
                         <div className={`status-indicator online`}><FaCircle /></div>
                       </div>
                     </div>
