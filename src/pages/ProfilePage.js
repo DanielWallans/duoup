@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { doc, getDoc, updateDoc, increment, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore'; // Importe 'onSnapshot'
-import { db } from '../firebase';
+import { doc, getDoc, updateDoc, increment, onSnapshot } from 'firebase/firestore';
+import { db, auth } from '../firebase';
 import { toast } from 'react-toastify';
 
 import Header from '../components/Header';
@@ -9,7 +9,6 @@ import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
 
 import { motion, AnimatePresence } from 'framer-motion';
-// ADIÇÃO: Ícones em falta para o feedback
 import { FaCrown, FaUserFriends, FaBrain, FaHeart, FaExclamationTriangle, FaEdit, FaUserPlus, FaCommentDots, FaFistRaised, FaRunning } from 'react-icons/fa';
 import '../styles/ProfilePage.css';
 
@@ -20,37 +19,22 @@ const ProfilePage = ({ user }) => {
   const [featuredChampion, setFeaturedChampion] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
-
   const isOwner = user && user.uid === userId;
 
-  // ATUALIZAÇÃO: Usando 'onSnapshot' para ouvir as atualizações em tempo real
   useEffect(() => {
     if (!userId) return;
-
-    setLoading(true);
     const docRef = doc(db, "users", userId);
-    
-    // onSnapshot "ouve" o documento. Sempre que ele muda (ex: recebe um feedback), este código é executado novamente.
     const unsubscribe = onSnapshot(docRef, (doc) => {
-      if (doc.exists()) {
-        setProfileData(doc.data());
-      } else {
-        console.error("Perfil não encontrado.");
-        setProfileData(null);
-      }
+      if (doc.exists()) { setProfileData(doc.data()); } 
+      else { setProfileData(null); }
       setLoading(false);
     });
-
-    // Limpa o "ouvinte" ao sair da página para não gastar recursos
     return () => unsubscribe();
   }, [userId]);
   
   useEffect(() => {
-    if (profileData?.topChampions?.length > 0) {
-      setFeaturedChampion(profileData.topChampions[0]);
-    } else { 
-      setFeaturedChampion(null); 
-    }
+    if (profileData?.topChampions?.length > 0) { setFeaturedChampion(profileData.topChampions[0]); } 
+    else { setFeaturedChampion(null); }
   }, [profileData]);
 
   const handleProfileUpdate = async (updatedData) => {
@@ -65,27 +49,11 @@ const ProfilePage = ({ user }) => {
       toast.error('Não foi possível atualizar o perfil.');
     }
   };
-
-  const handleAddFriend = async () => {
-    if (!user || isOwner) return;
-    try {
-      const currentUserFriendRef = doc(db, 'users', user.uid, 'friends', userId);
-      const targetUserFriendRef = doc(db, 'users', userId, 'friends', user.uid);
-      await setDoc(currentUserFriendRef, { status: 'pending_sent', since: serverTimestamp() });
-      await setDoc(targetUserFriendRef, { status: 'pending_received', since: serverTimestamp() });
-      toast.success('Pedido de amizade enviado!');
-    } catch (error) {
-      console.error("Erro ao adicionar amigo:", error);
-      toast.error('Não foi possível enviar o pedido.');
-    }
-  };
-
   const handleFeedbackSubmit = async (feedbackId) => {
     if (isOwner || !user) {
       toast.error("Você não pode avaliar o seu próprio perfil.");
       return;
     }
-    
     const profileRef = doc(db, 'users', userId);
     try {
       await updateDoc(profileRef, {
@@ -98,40 +66,44 @@ const ProfilePage = ({ user }) => {
     }
   };
 
+  // Função que chama o backend
+  const handleAddFriend = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      return toast.error("Você precisa de estar logado para adicionar amigos.");
+    }
+    if (!userId || currentUser.uid === userId) return;
+
+    try {
+      const response = await fetch('http://localhost:4000/api/friends/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentUserUid: currentUser.uid,
+          targetUserId: userId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) { throw new Error(data.error || 'Ocorreu um erro no servidor.'); }
+      toast.success(data.message);
+    } catch (error) {
+      console.error("Erro ao adicionar amigo (frontend):", error);
+      toast.error(error.message);
+    }
+  };
+
   if (loading) { return <div className="loading-screen">A carregar perfil...</div>; }
   if (!profileData) { return <div className="error-screen">Perfil não encontrado.</div>; }
 
   const hasChampions = profileData.topChampions && profileData.topChampions.length > 0;
   const mainChampionSplash = hasChampions && featuredChampion ? featuredChampion.splashUrl : '';
-  
-  const totalPositive = (profileData.feedback?.bomCompanheiro || 0) + (profileData.feedback?.estrategico || 0) + (profileData.feedback?.jogouMuito || 0);
-  const totalNegative = (profileData.feedback?.toxico || 0) + (profileData.feedback?.afk || 0);
-  const totalFeedback = totalPositive + totalNegative;
-  const reputationPercentage = totalFeedback > 0 ? (totalPositive / totalFeedback) * 100 : 0;
+  const reputationPercentage = 0;
 
   return (
     <div className="profile-page-wrapper">
       <Header user={user} />
-      
-      {isOwner && ( 
-        <EditProfileModal 
-            isOpen={isEditModalOpen} 
-            onRequestClose={() => setIsEditModalOpen(false)} 
-            userData={profileData}
-            onSave={handleProfileUpdate}
-            user={user}
-        /> 
-      )}
-      
-      {!isOwner && (
-        <FeedbackModal 
-          isOpen={isFeedbackModalOpen}
-          onRequestClose={() => setIsFeedbackModalOpen(false)}
-          onFeedbackSubmit={handleFeedbackSubmit}
-          targetUserName={profileData.nickname}
-        />
-      )}
-
+      {isOwner && ( <EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} /> )}
+      {!isOwner && ( <FeedbackModal isOpen={isFeedbackModalOpen} onRequestClose={() => setIsFeedbackModalOpen(false)} onFeedbackSubmit={handleFeedbackSubmit} targetUserName={profileData.nickname} /> )}
       <div className="profile-hud">
         <div className="background-overlay"></div>
         <div className="panel-champions">
@@ -181,7 +153,6 @@ const ProfilePage = ({ user }) => {
               </>
             )}
           </div>
-          
           <div className="data-header">
             <div className="avatar-hex">
               <img src={profileData.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt="Avatar" />
@@ -194,7 +165,6 @@ const ProfilePage = ({ user }) => {
               </div>
             </div>
           </div>
-
           <div className="data-section roles">
             <h3 className="section-title"><FaCrown /> Rotas</h3>
             {profileData.roles && profileData.roles.primary ? (
@@ -213,7 +183,6 @@ const ProfilePage = ({ user }) => {
             <div className="reputation-bar-container">
               <motion.div className="reputation-bar-positive" animate={{ width: `${reputationPercentage}%` }} transition={{ duration: 1.5, ease: "easeOut" }}></motion.div>
             </div>
-            {/* CORREÇÃO: Exibindo todos os 5 tipos de feedback */}
             <div className="feedback-details">
               <div className="feedback-stat"><FaHeart /> Bom Companheiro: <span>{profileData.feedback?.bomCompanheiro || 0}</span></div>
               <div className="feedback-stat"><FaBrain /> Estratégico: <span>{profileData.feedback?.estrategico || 0}</span></div>
@@ -229,4 +198,3 @@ const ProfilePage = ({ user }) => {
 };
 
 export default ProfilePage;
-

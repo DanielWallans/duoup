@@ -141,7 +141,7 @@ const ClashPage = ({ user }) => {
         <div className="clash-header">
           <div className="clash-title">
             <h1>Central de Recrutamento do Clash</h1>
-            <p>Monte a sua equipe e prepare-se para a vitória!</p>
+            <p>Monte a sua equipa e prepare-se para a vitória!</p>
           </div>
           <div className="clash-timer">
             <h3>Clash do Mundial começa em:</h3>
@@ -153,16 +153,16 @@ const ClashPage = ({ user }) => {
           </div>
         </div>
         <div className="clash-actions">
-          <button className="action-button create-team" onClick={() => setCreateModalOpen(true)}><FaPlus /> Criar a Minha Equipe</button>
+          <button className="action-button create-team" onClick={() => setCreateModalOpen(true)}><FaPlus /> Criar a Minha Equipa</button>
           <button className="action-button list-player" onClick={handleListPlayer}><FaUser /> Listar-me como Jogador</button>
         </div>
         <div className="view-toggle">
-          <button className={viewMode === 'teams' ? 'active' : ''} onClick={() => setViewMode('teams')}>Equipes a Recrutar</button>
+          <button className={viewMode === 'teams' ? 'active' : ''} onClick={() => setViewMode('teams')}>Equipas a Recrutar</button>
           <button className={viewMode === 'players' ? 'active' : ''} onClick={() => setViewMode('players')}>Jogadores Disponíveis</button>
         </div>
         {viewMode === 'teams' && (
           <div className="teams-list-container">
-            <h2>Equipes a Recrutar</h2>
+            <h2>Equipas a Recrutar</h2>
             {loading ? <p className="loading-text">A carregar...</p> : teams.length === 0 ? <p className="loading-text">Nenhuma equipa a recrutar.</p> : (
               <div className="teams-compact-grid">
                 {teams.map(team => (
@@ -172,6 +172,7 @@ const ClashPage = ({ user }) => {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     whileHover={{ y: -5, boxShadow: "0px 10px 20px rgba(0, 0, 0, 0.4)" }}
+                    onClick={() => openViewModal(team)}
                   >
                     <div className="compact-card-header">
                       <div className="compact-card-team-info">
@@ -196,7 +197,7 @@ const ClashPage = ({ user }) => {
                         )
                       })}
                     </div>
-                    <button className="compact-card-join-button" onClick={() => openViewModal(team)}>
+                    <button className="compact-card-join-button">
                       Ver Detalhes
                     </button>
                   </motion.div>
