@@ -32,17 +32,33 @@ const HomePage = ({ user }) => {
     return () => unsubscribe();
   }, []);
 
+  // Efeito para buscar a lista de usuários/amigos do backend
   useEffect(() => {
-    const fetchUsers = async () => {
-        const usersCol = collection(db, "users");
-        const unsubscribe = onSnapshot(usersCol, (userSnapshot) => {
-          const userList = userSnapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
-          setOnlineUsers(userList);
-        });
-        return () => unsubscribe();
+    if (!user) return;
+
+    const fetchUsersAndFriends = async () => {
+      try {
+        // Esta rota agora pode ser usada para buscar todos os usuários ou amigos
+        // Por enquanto, vamos assumir que ela busca todos os usuários online
+        const response = await fetch(`http://localhost:4000/api/friends/${user.uid}`);
+        const data = await response.json();
+        if (response.ok && data.success) {
+          // A lógica aqui pode precisar de ajuste dependendo do que a API retorna.
+          // Se a API retornar todos os usuários, filtramos o usuário atual.
+          // Se retornar amigos, podemos querer outra lista para "outros usuários".
+          setOnlineUsers(data.friends.filter(u => u.id !== user.uid));
+        } else {
+          toast.error(data.error || 'Não foi possível carregar os usuários.');
+        }
+      } catch (error) {
+        console.error("Erro ao buscar usuários:", error);
+        toast.error('Falha na comunicação com o servidor para buscar usuários.');
+      }
     };
-    fetchUsers();
-  }, []);
+
+    fetchUsersAndFriends();
+  }, [user]);
+
 
   useEffect(() => {
     if (messageFeedRef.current) {
@@ -56,7 +72,7 @@ const HomePage = ({ user }) => {
   };
   const closePopover = () => { setPopover({ visible: false, userData: null, position: { x: 0, y: 0 } }); };
 
-  // Função que chama o backend
+  // Função que chama o backend (já estava correta)
   const handleAddFriend = async (targetId) => {
     const currentUser = auth.currentUser;
     if (!currentUser) {

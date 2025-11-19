@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auth, db } from '../firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { auth } from '../firebase'; // Mantemos o 'auth' para pegar o UID do usuário
+// import { doc, setDoc } from 'firebase/firestore'; // Removido
 import '../styles/CreateProfile.css'; // Vamos criar este CSS a seguir
 
 const CreateProfile = () => {
@@ -21,9 +21,7 @@ const CreateProfile = () => {
     const user = auth.currentUser;
     if (user) {
       try {
-        const userDocRef = doc(db, 'users', user.uid);
-        
-        await setDoc(userDocRef, {
+        const profileData = {
           nickname: nickname,
           email: user.email,
           bio: "",
@@ -32,7 +30,21 @@ const CreateProfile = () => {
           roles: [],
           topChampions: [],
           feedback: { gentil: 0, bomCompanheiro: 0, estrategico: 0, toxico: 0, afk: 0 }
+        };
+
+        const response = await fetch('http://localhost:4000/api/users/profile', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ uid: user.uid, profileData }),
         });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Falha ao salvar o perfil no servidor.');
+        }
         
         navigate('/home');
       } catch (err) {

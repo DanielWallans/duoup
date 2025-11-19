@@ -99,6 +99,159 @@ app.post('/api/clash/teams/create', async (req, res) => {
   }
 });
 
+// ==================================================================
+// NOVA ROTA: Criar/Atualizar Perfil de Utilizador
+// ==================================================================
+app.post('/api/users/profile', async (req, res) => {
+  const { uid, profileData } = req.body;
+
+  if (!uid || !profileData) {
+    return res.status(400).json({ error: 'UID do utilizador e dados do perfil são obrigatórios.' });
+  }
+
+  try {
+    await db.collection('users').doc(uid).set(profileData, { merge: true });
+    res.status(200).json({ success: true, message: 'Perfil criado/atualizado com sucesso!' });
+  } catch (error) {
+    console.error("Erro no backend ao criar/atualizar perfil:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor ao processar o perfil.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Obter Perfil de Utilizador
+// ==================================================================
+app.get('/api/users/profile/:uid', async (req, res) => {
+  const { uid } = req.params;
+
+  if (!uid) {
+    return res.status(400).json({ error: 'UID do utilizador é obrigatório.' });
+  }
+
+  try {
+    const userDoc = await db.collection('users').doc(uid).get();
+    if (!userDoc.exists) {
+      return res.status(404).json({ error: 'Utilizador não encontrado.' });
+    }
+    res.status(200).json({ success: true, profile: userDoc.data() });
+  } catch (error) {
+    console.error("Erro no backend ao obter perfil:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor ao obter o perfil.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Dar Feedback a um Utilizador
+// ==================================================================
+app.post('/api/users/feedback', async (req, res) => {
+  const { targetUid, feedbackType } = req.body;
+
+  if (!targetUid || !feedbackType) {
+    return res.status(400).json({ error: 'UID do alvo e tipo de feedback são obrigatórios.' });
+  }
+
+  try {
+    const userRef = db.collection('users').doc(targetUid);
+    // Usamos a notação de ponto para incrementar um campo dentro de um mapa
+    await userRef.update({
+      [`feedback.${feedbackType}`]: admin.firestore.FieldValue.increment(1)
+    });
+    res.status(200).json({ success: true, message: 'Feedback enviado com sucesso!' });
+  } catch (error) {
+    console.error("Erro no backend ao enviar feedback:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor ao enviar o feedback.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Listar Amigos e Pedidos Pendentes
+// ==================================================================
+app.get('/api/friends/:uid', async (req, res) => {
+  try {
+    const { uid } = req.params;
+    if (!uid) {
+      return res.status(400).json({ error: 'UID do utilizador é obrigatório.' });
+    }
+
+    const friendsCollectionRef = db.collection('users').doc(uid).collection('friends');
+    const snapshot = await friendsCollectionRef.get();
+
+    if (snapshot.empty) {
+      return res.status(200).json({ success: true, friends: [] });
+    }
+
+    // Itera sobre os documentos de amigos para obter os detalhes de cada um
+    const friendsPromises = snapshot.docs.map(async (friendDoc) => {
+      const friendId = friendDoc.id;
+      const friendStatus = friendDoc.data().status;
+
+      const userProfileDoc = await db.collection('users').doc(friendId).get();
+      if (userProfileDoc.exists) {
+        return {
+          id: friendId,
+          status: friendStatus,
+          ...userProfileDoc.data() // nickname, avatarImageUrl, etc.
+        };
+      }
+      return null; // Caso o perfil do amigo não seja encontrado
+    });
+
+    const friendsList = (await Promise.all(friendsPromises)).filter(friend => friend !== null);
+
+    res.status(200).json({ success: true, friends: friendsList });
+
+  } catch (error) {
+    console.error("Erro no backend ao listar amigos:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro interno no servidor.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Listar TODAS as Equipas do Clash
+// ==================================================================
+app.get('/api/clash/teams', async (req, res) => {
+  try {
+    const teamsSnapshot = await db.collection('clashTeams').orderBy('createdAt', 'desc').get();
+    const teams = teamsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.status(200).json({ success: true, teams });
+  } catch (error) {
+    console.error("Erro no backend ao listar equipas:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Apagar uma Equipa do Clash
+// ==================================================================
+app.delete('/api/clash/teams/:teamId', async (req, res) => {
+  try {
+    const { teamId } = req.params;
+    const { userId } = req.body; // O ID do usuário que está a tentar apagar
+
+    if (!teamId || !userId) {
+      return res.status(400).json({ error: 'Faltam dados para apagar a equipa.' });
+    }
+
+    const teamRef = db.collection('clashTeams').doc(teamId);
+    const teamDoc = await teamRef.get();
+
+    if (!teamDoc.exists) {
+      return res.status(404).json({ error: 'Equipa não encontrada.' });
+    }
+
+    // Verifica se o usuário é o capitão da equipa
+    if (teamDoc.data().captainId !== userId) {
+      return res.status(403).json({ error: 'Apenas o capitão pode apagar a equipa.' });
+    }
+
+    await teamRef.delete();
+    res.status(200).json({ success: true, message: 'A sua listagem foi removida.' });
+  } catch (error) {
+    console.error("Erro no backend ao apagar equipa:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor.' });
+  }
+});
+
 
 app.listen(PORT, () => {
   console.log(`Servidor backend do DuoUp a rodar na porta http://localhost:${PORT}`);
