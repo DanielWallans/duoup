@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { doc, getDoc, updateDoc, increment, onSnapshot } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+// import { doc, getDoc, updateDoc, increment, onSnapshot } from 'firebase/firestore'; // Removido
+import { auth } from '../firebase'; // Mantido para obter o UID do usuário atual
 import { toast } from 'react-toastify';
 
 import Header from '../components/Header';
@@ -21,15 +21,33 @@ const ProfilePage = ({ user }) => {
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const isOwner = user && user.uid === userId;
 
+  // Efeito para buscar os dados do perfil do backend
   useEffect(() => {
     if (!userId) return;
-    const docRef = doc(db, "users", userId);
-    const unsubscribe = onSnapshot(docRef, (doc) => {
-      if (doc.exists()) { setProfileData(doc.data()); } 
-      else { setProfileData(null); }
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    
+    const fetchProfile = async () => {
+      setLoading(true);
+      try {
+        const response = await fetch(`http://localhost:4000/api/users/profile/${userId}`);
+        const data = await response.json();
+        if (response.ok && data.success) {
+          setProfileData(data.profile);
+        } else {
+          setProfileData(null);
+          toast.error(data.error || 'Perfil não encontrado.');
+        }
+      } catch (error) {
+        console.error("Erro ao buscar perfil:", error);
+        setProfileData(null);
+        toast.error('Não foi possível carregar o perfil.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProfile();
+    // Como não temos mais onSnapshot, a dependência do `userId` é suficiente.
+    // Se precisarmos de atualizações em tempo real, teríamos que implementar WebSockets.
   }, [userId]);
   
   useEffect(() => {
@@ -39,9 +57,18 @@ const ProfilePage = ({ user }) => {
 
   const handleProfileUpdate = async (updatedData) => {
     if (!isOwner) return;
-    const userDocRef = doc(db, 'users', userId);
     try {
-      await updateDoc(userDocRef, updatedData);
+      const response = await fetch('http://localhost:4000/api/users/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: userId, profileData: updatedData }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao atualizar o perfil.');
+      }
+      // Atualiza o estado local com os novos dados para refletir a mudança imediatamente
+      setProfileData(prevData => ({ ...prevData, ...updatedData }));
       setIsEditModalOpen(false);
       toast.success('Perfil atualizado com sucesso!');
     } catch (err) { 
@@ -49,16 +76,30 @@ const ProfilePage = ({ user }) => {
       toast.error('Não foi possível atualizar o perfil.');
     }
   };
-  const handleFeedbackSubmit = async (feedbackId) => {
+
+  const handleFeedbackSubmit = async (feedbackType) => {
     if (isOwner || !user) {
       toast.error("Você não pode avaliar o seu próprio perfil.");
       return;
     }
-    const profileRef = doc(db, 'users', userId);
     try {
-      await updateDoc(profileRef, {
-        [`feedback.${feedbackId}`]: increment(1)
+      const response = await fetch('http://localhost:4000/api/users/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetUid: userId, feedbackType }),
       });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao enviar feedback.');
+      }
+      // Opcional: Atualizar a contagem de feedback no estado local para refletir a mudança
+      setProfileData(prev => ({
+        ...prev,
+        feedback: {
+          ...prev.feedback,
+          [feedbackType]: (prev.feedback[feedbackType] || 0) + 1
+        }
+      }));
       toast.success("Obrigado pelo seu feedback!");
     } catch (error) {
       console.error("Erro ao enviar feedback:", error);
@@ -66,7 +107,7 @@ const ProfilePage = ({ user }) => {
     }
   };
 
-  // Função que chama o backend
+  // Função que chama o backend (já estava correta)
   const handleAddFriend = async () => {
     const currentUser = auth.currentUser;
     if (!currentUser) {

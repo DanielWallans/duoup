@@ -8,8 +8,8 @@ import { GiBroadsword, GiBowman, GiMagicSwirl, GiVines, GiHeartShield } from 're
 import { motion } from 'framer-motion';
 import '../styles/ClashPage.css';
 
-import { db } from '../firebase';
-import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, where, getDocs, doc, deleteDoc, setDoc } from 'firebase/firestore';
+// import { db } from '../firebase'; // Removido
+// import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, where, getDocs, doc, deleteDoc, setDoc } from 'firebase/firestore'; // Removido
 import { toast } from 'react-toastify';
 
 const roleIcons = {
@@ -29,19 +29,32 @@ const ClashPage = ({ user }) => {
   const [viewMode, setViewMode] = useState('teams');
   const [timeLeft, setTimeLeft] = useState({});
 
+  // Efeito para buscar as equipas do backend
   useEffect(() => {
-    setLoading(true);
-    const teamsQuery = query(collection(db, 'clashTeams'), orderBy('createdAt', 'desc'));
-    const playersQuery = query(collection(db, 'clashPlayers'), orderBy('createdAt', 'desc'));
-    const unsubTeams = onSnapshot(teamsQuery, (snapshot) => {
-      setTeams(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
-    });
-    const unsubPlayers = onSnapshot(playersQuery, (snapshot) => {
-      setPlayers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
-    return () => { unsubTeams(); unsubPlayers(); };
+    const fetchClashData = async () => {
+      setLoading(true);
+      try {
+        const teamsResponse = await fetch('http://localhost:4000/api/clash/teams');
+        const teamsData = await teamsResponse.json();
+        if (teamsResponse.ok && teamsData.success) {
+          setTeams(teamsData.teams);
+        } else {
+          toast.error(teamsData.error || 'Não foi possível carregar as equipas.');
+        }
+        // Adicionar fetch para jogadores se a API existir
+        // const playersResponse = await fetch('http://localhost:4000/api/clash/players');
+        // ...
+      } catch (error) {
+        console.error("Erro ao buscar dados do Clash:", error);
+        toast.error('Falha na comunicação com o servidor.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchClashData();
+    // A lógica de 'players' ainda precisa ser migrada
   }, []);
+
 
   useEffect(() => {
     const calculateTimeLeft = () => {
@@ -64,53 +77,64 @@ const ClashPage = ({ user }) => {
   const handleCreateTeam = async (teamData) => {
     if (!user) return toast.error("Você precisa de estar logado para criar uma equipa.");
     try {
-      await addDoc(collection(db, 'clashTeams'), {
-        ...teamData, captainId: user.uid, captainNickname: user.nickname,
-        captainAvatarUrl: user.avatarImageUrl || '', createdAt: serverTimestamp(),
+      const captainData = {
+        uid: user.uid,
+        nickname: user.nickname,
+        avatarImageUrl: user.avatarImageUrl || '',
+      };
+      const response = await fetch('http://localhost:4000/api/clash/teams/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamData, captainData }),
       });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao criar a equipa.');
+      }
+      // Atualiza a lista de equipas no estado
+      setTeams(prevTeams => [ { ...teamData, ...captainData, id: result.teamId }, ...prevTeams]);
       toast.success("A sua equipa foi listada com sucesso!");
       setCreateModalOpen(false);
-    } catch (error) { toast.error("Não foi possível listar a sua equipa."); }
+    } catch (error) { 
+      console.error("Erro ao criar equipa:", error);
+      toast.error(error.message || "Não foi possível listar a sua equipa."); 
+    }
   };
 
   const handleListPlayer = async () => {
-    if (!user) return toast.error("Você precisa de estar logado para se listar.");
-    try {
-      const playerQuery = query(collection(db, 'clashPlayers'), where("uid", "==", user.uid));
-      const querySnapshot = await getDocs(playerQuery);
-      if (!querySnapshot.empty) {
-        toast.info("Você já está listado como jogador disponível.");
-        return;
-      }
-      await addDoc(collection(db, 'clashPlayers'), {
-        uid: user.uid, nickname: user.nickname, avatarImageUrl: user.avatarImageUrl,
-        eloSoloQ: user.eloSoloQ, roles: user.roles, createdAt: serverTimestamp(),
-      });
-      toast.success("Você foi listado como jogador disponível!");
-    } catch (error) { toast.error("Não foi possível listar o seu perfil."); }
+    // A lógica para listar jogadores precisa ser migrada para o backend
+    toast.info("A funcionalidade de se listar como jogador será migrada em breve!");
   };
 
   const openViewModal = (team) => { setSelectedTeam(team); setViewModalOpen(true); };
   const openApplyModal = (team) => { setSelectedTeam(team); setViewModalOpen(false); setApplyModalOpen(true); };
+  
   const handleApplySubmit = async (teamId, role) => {
-    if (!user) return toast.error("Você precisa de estar logado para se candidatar.");
-    const applicationRef = doc(db, 'clashTeams', teamId, 'applicants', user.uid);
-    try {
-      await setDoc(applicationRef, {
-        uid: user.uid, nickname: user.nickname, avatarImageUrl: user.avatarImageUrl,
-        eloSoloQ: user.eloSoloQ, appliedRole: role, status: 'pending', createdAt: serverTimestamp(),
-      });
-      setApplyModalOpen(false);
-      toast.success(`Candidatura para a vaga de ${role} enviada!`);
-    } catch (error) { toast.error("Não foi possível enviar a sua candidatura."); }
+    // A lógica de candidatura precisa ser migrada para o backend
+    toast.info("A funcionalidade de candidatura será migrada em breve!");
+    setApplyModalOpen(false);
   };
 
   const handleDeleteTeam = async (teamId) => {
+    if (!user) return toast.error("Ação não permitida.");
     try {
-      await deleteDoc(doc(db, "clashTeams", teamId));
+      const response = await fetch(`http://localhost:4000/api/clash/teams/${teamId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.uid }), // Envia o UID para verificação no backend
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao apagar a equipa.');
+      }
+      // Remove a equipa do estado local
+      setTeams(prevTeams => prevTeams.filter(team => team.id !== teamId));
       toast.success("A equipa foi apagada com sucesso.");
       setViewModalOpen(false);
-    } catch (error) { toast.error("Não foi possível apagar a equipa."); }
+    } catch (error) { 
+      console.error("Erro ao apagar equipa:", error);
+      toast.error(error.message || "Não foi possível apagar a equipa."); 
+    }
   };
 
   const handleEditTeam = (teamData) => {
