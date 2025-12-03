@@ -1,0 +1,220 @@
+.invitations-modal-content {
+  /* Inherits from edit-profile-modal but can have specific overrides */
+  max-width: 700px;
+}
+
+.invitations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.invitation-card {
+  background: rgba(30, 35, 40, 0.6);
+  border: 1px solid var(--color-gold-dark);
+  padding: 15px;
+  border-radius: 5px;
+  transition: border-color 0.3s;
+}
+
+.invitation-card:hover {
+  border-color: var(--color-gold);
+}
+
+.invitation-card.hold {
+  border-color: #f0ad4e;
+  background: rgba(240, 173, 78, 0.1);
+}
+
+.invite-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+}
+
+.invite-header h3 {
+  margin: 0;
+  color: var(--color-text-light);
+  font-family: var(--font-title);
+}
+
+.team-tier-badge {
+  background: var(--color-gold);
+  color: var(--color-dark-blue);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: bold;
+  font-size: 0.8rem;
+}
+
+.team-members-preview {
+  margin-bottom: 15px;
+}
+
+.team-members-preview h4 {
+  margin: 0 0 10px 0;
+  font-size: 0.9rem;
+  color: var(--color-cyan);
+}
+
+.members-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.member-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.member-slot.filled {
+  border: 1px solid var(--color-cyan);
+}
+
+.member-slot.empty {
+  border: 1px dashed var(--color-text);
+  opacity: 0.5;
+}
+
+.role-icon {
+  font-size: 1.5rem;
+  margin-bottom: 5px;
+  color: var(--color-gold);
+}
+
+.member-name {
+  color: var(--color-cyan);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-size: 0.75rem;
+}
+
+.member-placeholder {
+  color: var(--color-text);
+}
+
+.invite-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+  font-family: var(--font-body);
+  transition: all 0.2s;
+}
+
+.action-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.action-btn.accept {
+  background: var(--color-cyan);
+  color: var(--color-dark-blue);
+}
+
+.action-btn.decline {
+  background: #d9534f;
+  color: white;
+}
+
+.action-btn.hold {
+  background: #f0ad4e;
+  color: var(--color-dark-blue);
+}
+
+.no-invites {
+  text-align: center;
+  color: var(--color-text);
+  font-style: italic;
+  padding: 20px;
+}
+
+.loading-text {
+  text-align: center;
+  color: var(--color-cyan);
+}
+
+.role-selection-area {
+  background: rgba(0, 0, 0, 0.4);
+  padding: 15px;
+  border-radius: 5px;
+  margin-top: 15px;
+  border: 1px solid var(--color-gold-dark);
+}
+
+.role-selection-area h4 {
+  margin: 0 0 10px 0;
+  color: var(--color-gold);
+}
+
+.role-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.role-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(30, 35, 40, 0.8);
+  border: 1px solid var(--color-text);
+  color: var(--color-text-light);
+  padding: 8px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.role-option-btn:hover {
+  border-color: var(--color-cyan);
+  background: rgba(10, 203, 230, 0.1);
+}
+
+.role-option-btn.selected {
+  background: var(--color-cyan);
+  color: var(--color-dark-blue);
+  border-color: var(--color-cyan);
+  font-weight: bold;
+}
+
+.role-selection-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.action-btn.cancel {
+  background: transparent;
+  border: 1px solid var(--color-text);
+  color: var(--color-text);
+}
+
+.action-btn.confirm {
+  background: var(--color-gold);
+  color: var(--color-dark-blue);
+}
