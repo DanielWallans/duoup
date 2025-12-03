@@ -3,6 +3,7 @@ import Header from '../components/Header';
 import CreateTeamModal from '../components/CreateTeamModal';
 import TeamViewModal from '../components/TeamViewModal';
 import ApplyToTeamModal from '../components/ApplyToTeamModal';
+import InvitationsModal from '../components/InvitationsModal';
 import { FaPlus, FaUser } from 'react-icons/fa';
 import { GiBroadsword, GiBowman, GiMagicSwirl, GiVines, GiHeartShield } from 'react-icons/gi';
 import { motion } from 'framer-motion';
@@ -25,6 +26,7 @@ const ClashPage = ({ user }) => {
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [isViewModalOpen, setViewModalOpen] = useState(false);
   const [isApplyModalOpen, setApplyModalOpen] = useState(false);
+  const [isInvitationsModalOpen, setInvitationsModalOpen] = useState(false);
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [viewMode, setViewMode] = useState('teams');
   const [timeLeft, setTimeLeft] = useState({});
@@ -41,9 +43,16 @@ const ClashPage = ({ user }) => {
         } else {
           toast.error(teamsData.error || 'Não foi possível carregar as equipas.');
         }
-        // Adicionar fetch para jogadores se a API existir
-        // const playersResponse = await fetch('http://localhost:4000/api/clash/players');
-        // ...
+        
+        // Buscar jogadores
+        const playersResponse = await fetch('http://localhost:4000/api/clash/players');
+        const playersData = await playersResponse.json();
+        if (playersResponse.ok && playersData.success) {
+          setPlayers(playersData.players);
+        } else {
+          console.error("Erro ao carregar jogadores:", playersData.error);
+        }
+
       } catch (error) {
         console.error("Erro ao buscar dados do Clash:", error);
         toast.error('Falha na comunicação com o servidor.');
@@ -52,7 +61,6 @@ const ClashPage = ({ user }) => {
       }
     };
     fetchClashData();
-    // A lógica de 'players' ainda precisa ser migrada
   }, []);
 
 
@@ -102,8 +110,35 @@ const ClashPage = ({ user }) => {
   };
 
   const handleListPlayer = async () => {
-    // A lógica para listar jogadores precisa ser migrada para o backend
-    toast.info("A funcionalidade de se listar como jogador será migrada em breve!");
+    if (!user) return toast.error("Você precisa de estar logado para se listar.");
+    
+    try {
+      const playerData = {
+        uid: user.uid,
+        nickname: user.nickname,
+        avatarImageUrl: user.avatarImageUrl || '',
+        eloSoloQ: user.eloSoloQ || 'Unranked',
+        roles: user.roles || { primary: 'FILL', secondary: 'FILL' }
+      };
+
+      const response = await fetch('http://localhost:4000/api/clash/players/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerData }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao listar como jogador.');
+      }
+
+      setPlayers(prevPlayers => [ { ...playerData, id: result.playerId }, ...prevPlayers]);
+      toast.success("Você foi listado como jogador com sucesso!");
+    } catch (error) {
+      console.error("Erro ao listar jogador:", error);
+      toast.error(error.message || "Não foi possível se listar como jogador.");
+    }
   };
 
   const openViewModal = (team) => { setSelectedTeam(team); setViewModalOpen(true); };
@@ -142,6 +177,42 @@ const ClashPage = ({ user }) => {
     setViewModalOpen(false);
   };
 
+  const handleInvitePlayer = async (player) => {
+    if (!user) return toast.error("Você precisa estar logado para convidar.");
+    
+    // Encontrar a equipa do usuário atual (assumindo que ele é capitão)
+    const myTeam = teams.find(t => t.captainId === user.uid);
+    
+    if (!myTeam) {
+      return toast.error("Você precisa ser capitão de uma equipa para convidar jogadores.");
+    }
+
+    try {
+      const response = await fetch('http://localhost:4000/api/clash/invitations/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teamId: myTeam.id,
+          teamName: myTeam.name,
+          teamTier: myTeam.tier,
+          inviterId: user.uid,
+          inviteeId: player.uid
+        }),
+      });
+      
+      const result = await response.json();
+      
+      if (response.ok && result.success) {
+        toast.success(`Convite enviado para ${player.nickname}!`);
+      } else {
+        toast.error(result.error || "Erro ao enviar convite.");
+      }
+    } catch (error) {
+      console.error("Erro ao convidar:", error);
+      toast.error("Erro de conexão.");
+    }
+  };
+
   return (
     <div className="clash-page-container">
       <Header user={user} />
@@ -160,6 +231,11 @@ const ClashPage = ({ user }) => {
         onRequestClose={() => setApplyModalOpen(false)} 
         teamData={selectedTeam} 
         onApply={handleApplySubmit} 
+      />
+      <InvitationsModal 
+        isOpen={isInvitationsModalOpen} 
+        onRequestClose={() => setInvitationsModalOpen(false)} 
+        currentUser={user} 
       />
       <main className="clash-main-content">
         <div className="clash-header">
@@ -235,18 +311,25 @@ const ClashPage = ({ user }) => {
              <h2>Jogadores Disponíveis</h2>
              {loading ? <p className="loading-text">A carregar...</p> : players.length === 0 ? <p className="loading-text">Nenhum jogador disponível.</p> : (
               <div className="players-grid">
-                {players.map(player => (
-                  <motion.div className="player-card" key={player.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                    <div className="player-card-avatar-hex"><img src={player.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={player.nickname} /></div>
-                    <h3>{player.nickname}</h3>
-                    <span className="player-elo">{player.eloSoloQ || 'Unranked'}</span>
-                    <div className="player-roles">
-                      {player.roles?.primary && <div className="role-display-item small primary">{player.roles.primary}</div>}
-                      {player.roles?.secondary && <div className="role-display-item small secondary">{player.roles.secondary}</div>}
-                    </div>
-                    <button className="view-team-button">Convidar</button>
-                  </motion.div>
-                ))}
+                {players.map(player => {
+                  const isCurrentUser = user && player.uid === user.uid;
+                  return (
+                    <motion.div className="player-card" key={player.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+                      <div className="player-card-avatar-hex"><img src={player.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={player.nickname} /></div>
+                      <h3>{player.nickname}</h3>
+                      <span className="player-elo">{player.eloSoloQ || 'Unranked'}</span>
+                      <div className="player-roles">
+                        {player.roles?.primary && <div className="role-display-item small primary">{player.roles.primary}</div>}
+                        {player.roles?.secondary && <div className="role-display-item small secondary">{player.roles.secondary}</div>}
+                      </div>
+                      {isCurrentUser ? (
+                        <button className="view-team-button" onClick={() => setInvitationsModalOpen(true)}>Ver Convites</button>
+                      ) : (
+                        <button className="view-team-button" onClick={() => handleInvitePlayer(player)}>Convidar</button>
+                      )}
+                    </motion.div>
+                  );
+                })}
               </div>
             )}
           </div>

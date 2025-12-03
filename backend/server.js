@@ -252,6 +252,209 @@ app.delete('/api/clash/teams/:teamId', async (req, res) => {
   }
 });
 
+// ==================================================================
+// NOVA ROTA: Listar-se como Jogador (Clash)
+// ==================================================================
+app.post('/api/clash/players/create', async (req, res) => {
+  try {
+    const { playerData } = req.body;
+    if (!playerData || !playerData.uid) {
+      return res.status(400).json({ error: 'Faltam dados do jogador.' });
+    }
+
+    // Verifica se o jogador já está listado
+    const existingPlayerQuery = await db.collection('clashPlayers').where('uid', '==', playerData.uid).get();
+    if (!existingPlayerQuery.empty) {
+      return res.status(400).json({ error: 'Você já está listado como jogador.' });
+    }
+
+    const newPlayer = {
+      ...playerData,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+
+    await db.collection('clashPlayers').add(newPlayer);
+    res.status(200).json({ success: true, message: 'Você foi listado como jogador com sucesso!' });
+  } catch (error) {
+    console.error("Erro no backend ao listar jogador:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor.' });
+  }
+});
+
+// ==================================================================
+// NOVA ROTA: Listar TODOS os Jogadores Disponíveis (Clash)
+// ==================================================================
+app.get('/api/clash/players', async (req, res) => {
+  try {
+    const playersSnapshot = await db.collection('clashPlayers').orderBy('createdAt', 'desc').get();
+    const players = playersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.status(200).json({ success: true, players });
+  } catch (error) {
+    console.error("Erro no backend ao listar jogadores:", error);
+    res.status(500).json({ success: false, error: 'Ocorreu um erro no servidor.' });
+  }
+});
+
+// ==================================================================
+// ROTAS DE CONVITES PARA EQUIPA (CLASH)
+// ==================================================================
+
+// Enviar convite
+app.post('/api/clash/invitations/send', async (req, res) => {
+  try {
+    const { teamId, teamName, teamTier, inviterId, inviteeId } = req.body;
+    if (!teamId || !inviteeId) {
+      return res.status(400).json({ error: 'Dados incompletos.' });
+    }
+
+    // Verifica se já existe convite pendente
+    const existingInvites = await db.collection('clashInvitations')
+      .where('teamId', '==', teamId)
+      .where('inviteeId', '==', inviteeId)
+      .where('status', '==', 'pending')
+      .get();
+
+    if (!existingInvites.empty) {
+      return res.status(400).json({ error: 'Já existe um convite pendente para este jogador.' });
+    }
+
+    await db.collection('clashInvitations').add({
+      teamId,
+      teamName,
+      teamTier,
+      inviterId,
+      inviteeId,
+      status: 'pending',
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    res.status(200).json({ success: true, message: 'Convite enviado com sucesso!' });
+  } catch (error) {
+    console.error("Erro ao enviar convite:", error);
+    res.status(500).json({ success: false, error: 'Erro interno.' });
+  }
+});
+
+// Buscar convites de um usuário
+app.get('/api/clash/invitations/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const snapshot = await db.collection('clashInvitations')
+      .where('inviteeId', '==', userId)
+      .where('status', 'in', ['pending', 'hold']) // Mostra pendentes e em espera
+      // .orderBy('createdAt', 'desc') // Removido para evitar erro de índice no Firestore
+      .get();
+
+    let invitations = [];
+    for (const doc of snapshot.docs) {
+      const inviteData = doc.data();
+      // Buscar detalhes atualizados da equipa (membros, etc)
+      const teamDoc = await db.collection('clashTeams').doc(inviteData.teamId).get();
+      let teamDetails = {};
+      if (teamDoc.exists) {
+        teamDetails = teamDoc.data();
+      }
+      
+      invitations.push({
+        id: doc.id,
+        ...inviteData,
+        teamDetails // Inclui detalhes da equipa (vagas preenchidas, etc)
+      });
+    }
+
+    // Ordenar em memória
+    invitations.sort((a, b) => {
+      const dateA = a.createdAt ? a.createdAt.toDate() : new Date(0);
+      const dateB = b.createdAt ? b.createdAt.toDate() : new Date(0);
+      return dateB - dateA;
+    });
+
+    res.status(200).json({ success: true, invitations });
+  } catch (error) {
+    console.error("Erro ao buscar convites:", error);
+    res.status(500).json({ success: false, error: 'Erro interno.' });
+  }
+});
+
+// Responder a convite (Aceitar, Recusar, Em Espera)
+app.post('/api/clash/invitations/respond', async (req, res) => {
+  try {
+    const { invitationId, action, userId, userNickname, userAvatar, role } = req.body; 
+    // action: 'accept', 'decline', 'hold'
+    // role: 'TOP', 'JUNGLE', etc. (obrigatório se action === 'accept')
+
+    const inviteRef = db.collection('clashInvitations').doc(invitationId);
+    const inviteDoc = await inviteRef.get();
+
+    if (!inviteDoc.exists) {
+      return res.status(404).json({ error: 'Convite não encontrado.' });
+    }
+
+    const inviteData = inviteDoc.data();
+    if (inviteData.inviteeId !== userId) {
+      return res.status(403).json({ error: 'Não autorizado.' });
+    }
+
+    if (action === 'accept') {
+      // Adicionar usuário à equipa
+      const teamRef = db.collection('clashTeams').doc(inviteData.teamId);
+      const teamDoc = await teamRef.get();
+      
+      if (!teamDoc.exists) {
+        return res.status(404).json({ error: 'Equipa não existe mais.' });
+      }
+
+      const teamData = teamDoc.data();
+      
+      // Verifica se a role foi fornecida e se é válida
+      if (!role || !teamData.vagas.hasOwnProperty(role)) {
+        return res.status(400).json({ error: 'Rota inválida ou não especificada.' });
+      }
+
+      // Verifica se a vaga está livre
+      if (teamData.vagas[role] !== null) {
+        return res.status(400).json({ error: `A vaga de ${role} já está ocupada.` });
+      }
+
+      // Atualiza a vaga com o usuário
+      await teamRef.update({
+        [`vagas.${role}`]: {
+          uid: userId,
+          nickname: userNickname,
+          avatarImageUrl: userAvatar || ''
+        }
+      });
+
+      await inviteRef.update({ status: 'accepted' });
+
+      // Remover o usuário da lista de jogadores disponíveis (clashPlayers)
+      const playersQuery = await db.collection('clashPlayers').where('uid', '==', userId).get();
+      if (!playersQuery.empty) {
+        const batch = db.batch();
+        playersQuery.forEach(doc => {
+          batch.delete(doc.ref);
+        });
+        await batch.commit();
+      }
+      
+      res.status(200).json({ success: true, message: `Você entrou na equipa como ${role}!` });
+
+    } else if (action === 'decline') {
+      await inviteRef.update({ status: 'declined' });
+      res.status(200).json({ success: true, message: 'Convite recusado.' });
+    } else if (action === 'hold') {
+      await inviteRef.update({ status: 'hold' });
+      res.status(200).json({ success: true, message: 'Convite colocado em espera.' });
+    } else {
+      res.status(400).json({ error: 'Ação inválida.' });
+    }
+
+  } catch (error) {
+    console.error("Erro ao responder convite:", error);
+    res.status(500).json({ success: false, error: 'Erro interno.' });
+  }
+});
+
 
 app.listen(PORT, () => {
   console.log(`Servidor backend do DuoUp a rodar na porta http://localhost:${PORT}`);
