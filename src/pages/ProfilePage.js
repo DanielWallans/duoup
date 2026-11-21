@@ -8,6 +8,9 @@ import Header from '../components/Header';
 import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
 import RiotLinkPanel from '../components/RiotLinkPanel';
+import BannerPicker from '../components/BannerPicker';
+import { skinSplashUrl } from '../api';
+import { FaImage } from 'react-icons/fa';
 import '../styles/ProfilePage.css';
 
 const POSITIVE = ['bomCompanheiro', 'estrategico', 'jogouMuito'];
@@ -33,6 +36,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
   const [featuredChampion, setFeaturedChampion] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [isBannerOpen, setIsBannerOpen] = useState(false);
   const isOwner = user && user.uid === userId;
 
   useEffect(() => {
@@ -83,6 +87,18 @@ const ProfilePage = ({ user, onProfileChange }) => {
     }
   };
 
+  const handleBannerSave = async (bannerSkin) => {
+    try {
+      await updateMyProfile(userId, { bannerSkin });
+      setProfileData(prev => ({ ...prev, bannerSkin }));
+      toast.success(bannerSkin ? 'Fundo do perfil atualizado.' : 'Fundo removido.');
+    } catch (err) {
+      console.error('Erro ao salvar fundo:', err);
+      toast.error('Não foi possível salvar o fundo.');
+      throw err;
+    }
+  };
+
   const handleFeedbackSubmit = async (feedbackType) => {
     if (isOwner || !user) return;
     try {
@@ -119,7 +135,11 @@ const ProfilePage = ({ user, onProfileChange }) => {
   }
 
   const champions = profileData.topChampions || [];
-  const bannerSplash = featuredChampion?.splashUrl || '';
+  // fundo escolhido pelo jogador tem prioridade; senão, a splash do campeão em destaque
+  const bannerSplash = profileData.bannerSkin
+    ? skinSplashUrl(profileData.bannerSkin.championId, profileData.bannerSkin.num)
+    : featuredChampion?.splashUrl || '';
+  const CLASH_TIERS = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
   const totalFeedback = Object.values(feedback).reduce((a, b) => a + b, 0);
   const positiveFeedback = POSITIVE.reduce((a, k) => a + (feedback[k] || 0), 0);
   const reputation = totalFeedback ? Math.round((positiveFeedback / totalFeedback) * 100) : 0;
@@ -132,6 +152,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
     <div className="profile-page">
       <Header user={user} />
       {isOwner && (<EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} riotLinked={!!profileData.riot} />)}
+      {isOwner && (<BannerPicker isOpen={isBannerOpen} onClose={() => setIsBannerOpen(false)} current={profileData.bannerSkin} onSave={handleBannerSave} />)}
       {!isOwner && (<FeedbackModal isOpen={isFeedbackModalOpen} onRequestClose={() => setIsFeedbackModalOpen(false)} onFeedbackSubmit={handleFeedbackSubmit} targetUserName={profileData.nickname} />)}
 
       {/* banner: a splash troca conforme o campeão em destaque */}
@@ -148,6 +169,11 @@ const ProfilePage = ({ user, onProfileChange }) => {
           />
         </AnimatePresence>
         <div className="pf-banner-shade" />
+        {isOwner && (
+          <button className="pf-banner-edit" onClick={() => setIsBannerOpen(true)}>
+            <FaImage /> {profileData.bannerSkin ? 'Trocar fundo' : 'Escolher fundo'}
+          </button>
+        )}
 
         <div className="pf-identity">
           <motion.div className="pf-avatar" initial={{ scale: 0.6, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ duration: 0.9, ease: EASE, delay: 0.4 }}>
@@ -162,6 +188,18 @@ const ProfilePage = ({ user, onProfileChange }) => {
               <span className="pf-elo"><small>Solo/Duo</small>{profileData.eloSoloQ || 'Sem elo'}</span>
               <span className="pf-elo"><small>Flex</small>{profileData.eloFlex || 'Sem elo'}</span>
               {roles.length > 0 && <span className="pf-elo pf-elo-role"><small>Rotas</small>{roles.join(' e ')}</span>}
+              {profileData.honorLevel != null && (
+                <span className="pf-elo pf-elo-declared" title="Informado pelo jogador. A Riot não disponibiliza este dado.">
+                  <small>Honra · declarado</small>Nível {profileData.honorLevel}
+                </span>
+              )}
+              {profileData.clashTrophies > 0 && (
+                <span className="pf-elo pf-elo-declared" title="Informado pelo jogador. A Riot não disponibiliza este dado.">
+                  <small>Clash · declarado</small>
+                  {profileData.clashTrophies} {profileData.clashTrophies === 1 ? 'troféu' : 'troféus'}
+                  {profileData.clashBestTier ? ` · Tier ${CLASH_TIERS[profileData.clashBestTier]}` : ''}
+                </span>
+              )}
             </div>
             {form?.results?.length > 0 && (
               <div className="pf-form" aria-label="Últimas partidas ranqueadas">

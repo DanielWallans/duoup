@@ -135,3 +135,9 @@
 .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-bottom-color: var(--arcane); box-shadow: none; border-color: rgba(79, 214, 227, 0.4); }
 .edit-profile-modal button { border-radius: 0 !important; }
 .riot-note { padding: 0.7rem 0.9rem; font-size: 0.9rem; color: var(--mist); background: rgba(79, 214, 227, 0.08); border-left: 3px solid var(--arcane); }
+
+.declared-group { border: 1px dashed rgba(140, 151, 170, 0.35); padding: 0.9rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
+.declared-group legend { padding: 0 0.4rem; color: var(--gold); font-weight: 600; font-size: 0.9rem; }
+.declared-hint { font-size: 0.85rem; color: var(--mist-dim); }
+.declared-row { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 600px) { .declared-row { grid-template-columns: 1fr; } }

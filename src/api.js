@@ -7,7 +7,43 @@ export const DEFAULT_AVATAR =
 
 const PROFILE_COLUMNS =
   'id, nickname, bio, avatar_url, elo_solo, elo_flex, role_primary, role_secondary, top_champions, ' +
-  'riot_verified, riot_game_name, riot_tag_line, profile_icon_id, summoner_level, rank_solo, rank_flex, top_mastery, recent_form, riot_synced_at';
+  'riot_verified, riot_game_name, riot_tag_line, profile_icon_id, summoner_level, rank_solo, rank_flex, top_mastery, recent_form, riot_synced_at, ' +
+  'banner_skin, honor_level, clash_trophies, clash_best_tier';
+
+// ---------- Data Dragon (dados públicos de campeões e skins) ----------
+const DDRAGON = 'https://ddragon.leagueoflegends.com';
+let ddVersion = null;
+let championList = null;
+const championDetails = {};
+
+async function getDDragonVersion() {
+  if (!ddVersion) ddVersion = (await (await fetch(`${DDRAGON}/api/versions.json`)).json())[0];
+  return ddVersion;
+}
+
+// [{ id: 'Vayne', name: 'Vayne' }, ...] em ordem alfabética
+export async function getChampionList() {
+  if (championList) return championList;
+  const v = await getDDragonVersion();
+  const data = await (await fetch(`${DDRAGON}/cdn/${v}/data/pt_BR/champion.json`)).json();
+  championList = Object.values(data.data)
+    .map((c) => ({ id: c.id, name: c.name, iconUrl: `${DDRAGON}/cdn/${v}/img/champion/${c.id}.png` }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return championList;
+}
+
+// skins de um campeão: [{ num, name }]
+export async function getChampionSkins(championId) {
+  if (championDetails[championId]) return championDetails[championId];
+  const v = await getDDragonVersion();
+  const data = await (await fetch(`${DDRAGON}/cdn/${v}/data/pt_BR/champion/${championId}.json`)).json();
+  const champ = data.data[championId];
+  championDetails[championId] = champ.skins.map((s) => ({ num: s.num, name: s.num === 0 ? champ.name : s.name }));
+  return championDetails[championId];
+}
+
+export const skinSplashUrl = (championId, num) => `${DDRAGON}/cdn/img/champion/splash/${championId}_${num}.jpg`;
+export const skinLoadingUrl = (championId, num) => `${DDRAGON}/cdn/img/champion/loading/${championId}_${num}.jpg`;
 
 const TIERS_PT = {
   IRON: 'Ferro', BRONZE: 'Bronze', SILVER: 'Prata', GOLD: 'Ouro', PLATINUM: 'Platina', EMERALD: 'Esmeralda',
@@ -38,6 +74,10 @@ export const mapProfile = (row) => {
     eloFlex: linked ? formatRank(row.rank_flex) || 'Sem elo' : row.elo_flex || '',
     roles: { primary: row.role_primary || null, secondary: row.role_secondary || null },
     topChampions: linked && row.top_mastery?.length ? row.top_mastery : row.top_champions || [],
+    bannerSkin: row.banner_skin || null,
+    honorLevel: row.honor_level ?? null,
+    clashTrophies: row.clash_trophies ?? 0,
+    clashBestTier: row.clash_best_tier ?? null,
     riot: linked
       ? {
           gameName: row.riot_game_name,
@@ -97,6 +137,10 @@ export async function updateMyProfile(uid, p) {
     patch.role_secondary = p.roles.secondary || null;
   }
   if (p.topChampions !== undefined) patch.top_champions = p.topChampions;
+  if (p.bannerSkin !== undefined) patch.banner_skin = p.bannerSkin;
+  if (p.honorLevel !== undefined) patch.honor_level = p.honorLevel;
+  if (p.clashTrophies !== undefined) patch.clash_trophies = p.clashTrophies;
+  if (p.clashBestTier !== undefined) patch.clash_best_tier = p.clashBestTier;
   check(await supabase.from('profiles').update(patch).eq('id', uid));
 }
 
