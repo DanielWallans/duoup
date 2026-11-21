@@ -254,3 +254,32 @@ export async function getPrivateMessages(myId, friendId) {
 export async function sendPrivateMessage(myId, friendId, text) {
   check(await supabase.from('private_messages').insert({ sender_id: myId, recipient_id: friendId, text: text.trim() }));
 }
+
+// ---------- Fila de duo (funções no banco: supabase/fila.sql) ----------
+const rpc = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+
+export const queueJoin = ({ queueType, myRole, wantedRole, mood, mic }) =>
+  rpc('queue_join', { p_queue: queueType, p_my_role: myRole, p_wanted_role: wantedRole, p_mood: mood, p_mic: mic });
+export const queuePoll = () => rpc('queue_poll');
+export const queueLeave = () => rpc('queue_leave');
+export const matchRespond = (matchId, accept) => rpc('match_respond', { p_match: matchId, p_accept: accept });
+
+// proposta + perfil público do outro jogador
+export async function getMatchWithOpponent(matchId, myId) {
+  const m = check(await supabase.from('duo_matches').select('*').eq('id', matchId).maybeSingle());
+  if (!m) return null;
+  const otherId = m.player_a === myId ? m.player_b : m.player_a;
+  const [opponent, feedback] = await Promise.all([getProfile(otherId), getFeedbackCounts(otherId)]);
+  const iAmA = m.player_a === myId;
+  return {
+    ...m,
+    opponent,
+    opponentFeedback: feedback,
+    iAccepted: iAmA ? m.a_accepted : m.b_accepted,
+    theyAccepted: iAmA ? m.b_accepted : m.a_accepted,
+  };
+}
