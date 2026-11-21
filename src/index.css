@@ -1,32 +1,165 @@
-/* Adicione ao seu index.css ou App.css */
+@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Chakra+Petch:wght@400;500;600;700&display=swap');
+
+/* =====================================================================
+   DuoUp — tokens visuais
+   Abismo azul do Rift, ouro de forja e magia arcana.
+   ===================================================================== */
+:root {
+  --abyss: #0b1424;
+  --abyss-deep: #070d18;
+  --stone: #15233a;
+  --stone-2: #1d2f4b;
+  --gold: #d4af6a;
+  --gold-bright: #f3dca6;
+  --gold-deep: #6b5428;
+  --arcane: #4fd6e3;
+  --ember: #e25563;
+  --victory: #5fd39a;
+  --mist: #d8dee8;
+  --mist-dim: #8c97aa;
+
+  --font-display: 'Marcellus', 'Times New Roman', serif;
+  --font-ui: 'Chakra Petch', 'Segoe UI', sans-serif;
+
+  /* chanfro hextech: o "border-radius" do DuoUp */
+  --chamfer: 14px;
+  --chamfer-sm: 8px;
+
+  --ease-forge: cubic-bezier(0.7, 0, 0.2, 1);
+
+  /* nomes antigos, mantidos para os CSS existentes herdarem o tema novo */
+  --color-background: var(--abyss);
+  --color-dark-blue: var(--abyss);
+  --color-cyan: var(--arcane);
+  --color-gold: var(--gold);
+  --color-gold-dark: var(--gold-deep);
+  --color-text: var(--mist-dim);
+  --color-text-light: var(--mist);
+  --font-title: var(--font-display);
+  --font-body: var(--font-ui);
+}
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html { color-scheme: dark; }
 
 body {
-  /* Garante que as variáveis de fonte e cor estejam disponíveis globalmente */
-  --color-background: #010a13;
-  --color-dark-blue: #0a1428;
-  --color-cyan: #0ac8b9;
-  --color-gold: #c8aa6e;
-  --color-gold-dark: #463714;
-  --color-text: #a09b8c;
-  --color-text-light: #f0e6d2;
-  --font-title: 'Orbitron', sans-serif;
-  --font-body: 'Rajdhani', sans-serif;
+  background: var(--abyss-deep);
+  color: var(--mist);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
-.loading-screen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100vw;
-  height: 100vh;
-  background-color: var(--color-background);
-  color: var(--color-gold);
-  font-family: var(--font-title);
-  font-size: 1.5rem;
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.01em; }
+
+button, input, textarea, select { font: inherit; color: inherit; }
+
+::selection { background: var(--gold); color: var(--abyss); }
+
+:focus-visible {
+  outline: 2px solid var(--arcane);
+  outline-offset: 3px;
 }
+
+* { scrollbar-width: thin; scrollbar-color: var(--gold-deep) transparent; }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: var(--gold-deep); }
 
 .app-container {
   position: relative;
   width: 100%;
   min-height: 100vh;
+  isolation: isolate;
 }
+
+/* ---------- Painel chanfrado com borda dourada ---------- */
+.hx-panel {
+  position: relative;
+  background: linear-gradient(160deg, rgba(29, 47, 75, 0.82), rgba(11, 20, 36, 0.92));
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  backdrop-filter: blur(12px);
+}
+.hx-panel::before {
+  /* borda que acompanha o chanfro */
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  background: linear-gradient(160deg, var(--gold), var(--gold-deep) 40%, rgba(79, 214, 227, 0.5));
+  clip-path: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ---------- Botões ---------- */
+.hx-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.9rem 1.6rem;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--abyss);
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold) 55%, #b48d48);
+  clip-path: polygon(var(--chamfer-sm) 0, 100% 0, 100% calc(100% - var(--chamfer-sm)), calc(100% - var(--chamfer-sm)) 100%, 0 100%, 0 var(--chamfer-sm));
+  overflow: hidden;
+  transition: filter 0.25s ease, transform 0.15s ease;
+}
+.hx-button::after {
+  /* brilho que corre pelo botão */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.6s var(--ease-forge);
+}
+.hx-button:hover::after { transform: translateX(120%); }
+.hx-button:hover { filter: brightness(1.08); }
+.hx-button:active { transform: translateY(1px); }
+.hx-button:disabled { filter: grayscale(0.6) brightness(0.7); cursor: progress; }
+
+.hx-button.ghost {
+  color: var(--arcane);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(79, 214, 227, 0.55);
+}
+
+/* ---------- Tela de carregamento ---------- */
+.loading-screen {
+  display: grid;
+  place-items: center;
+  gap: 1rem;
+  width: 100%;
+  height: 100vh;
+  background: var(--abyss-deep);
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+
+/* ---------- Toasts no tema ---------- */
+.Toastify__toast {
+  font-family: var(--font-ui);
+  background: var(--stone) !important;
+  border-left: 3px solid var(--gold);
+  border-radius: 0 !important;
+}
+

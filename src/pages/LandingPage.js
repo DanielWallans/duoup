@@ -1,92 +1,121 @@
-import React, { useEffect } from 'react';
-import { motion } from 'framer-motion';
-import AOS from 'aos';
-import 'aos/dist/aos.css';
+import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react';
+import gsap from 'gsap';
 import LoginForm from '../components/LoginForm';
+import Logo from '../components/Logo';
 import '../styles/LandingPage.css';
 
-const LandingPage = () => {
+// A cena 3D é carregada à parte para não atrasar o primeiro desenho da página
+const NexusScene = lazy(() => import('../components/NexusScene'));
+
+const HEADLINE = 'Seu próximo duo já está na fila.';
+
+const FACTS = [
+  'Mesmo elo, ou um acima',
+  'Rotas que se completam',
+  'A mesma fase: subindo ou saindo do tilt',
+];
+
+const formatTimer = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// Selo que acompanha a cena 3D: cronômetro da fila e, no encontro, "Duo encontrado"
+const QueueStatus = ({ phase }) => {
+  const timerRef = useRef(null);
+  const rootRef = useRef(null);
+
   useEffect(() => {
-    AOS.init({
-      duration: 1000,
-      once: true,
-      easing: 'ease-out'
-    });
-  }, []);
-
-  const variacoesTitulo = {
-    escondido: {
-      opacity: 0,
-      y: -50
-    },
-    visivel: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.8,
-        ease: 'easeOut'
-      }
+    const el = timerRef.current;
+    if (!el) return undefined;
+    if (phase === 'searching') {
+      const counter = { s: 0 };
+      const tween = gsap.to(counter, {
+        s: 59,
+        duration: 59,
+        ease: 'none',
+        onUpdate: () => { el.textContent = formatTimer(counter.s * 0.25); },
+      });
+      return () => tween.kill();
     }
-  };
-
-  const variacoesContainer = {
-    escondido: {
-      opacity: 0,
-      scale: 0.9
-    },
-    visivel: {
-      opacity: 1,
-      scale: 1,
-      transition: {
-        duration: 0.6,
-        delay: 0.3,
-        ease: 'easeOut'
-      }
+    if (phase === 'found') {
+      gsap.fromTo(rootRef.current, { scale: 1.15, filter: 'brightness(2)' }, { scale: 1, filter: 'brightness(1)', duration: 0.6, ease: 'power3.out' });
     }
-  };
+    return undefined;
+  }, [phase]);
 
   return (
-    <div className="pagina-inicial">
-      <div className="overlay-escuro" />
+    <div ref={rootRef} className={`queue-status ${phase === 'found' ? 'is-found' : ''}`} role="status" aria-live="polite">
+      <span className="queue-status-dot" />
+      {phase === 'found' ? (
+        <span>Duo encontrado</span>
+      ) : (
+        <span>Procurando duo <span ref={timerRef} className="queue-status-timer">0:00</span></span>
+      )}
+    </div>
+  );
+};
 
-      <div className="conteudo-principal">
-        <motion.div
-          className="secao-titulo"
-          variants={variacoesTitulo}
-          initial="escondido"
-          animate="visivel"
-        >
-          <h1 className="titulo-principal" data-aos="fade-down">
-            Bem-vindo ao <span className="destaque-hextech">DuoUp</span>
+const LandingPage = () => {
+  const rootRef = useRef(null);
+  const [phase, setPhase] = useState('searching');
+
+  useLayoutEffect(() => {
+    const reduce = false; // a cena é a identidade do login: sempre animada
+    const ctx = gsap.context(() => {
+      if (reduce) return;
+      const tl = gsap.timeline({ defaults: { ease: 'expo.out' }, delay: 0.75 });
+      tl.from('.landing-top', { y: -30, opacity: 0, duration: 1 })
+        .from('.hl-word', { yPercent: 110, rotateX: -80, opacity: 0, duration: 1.2, stagger: 0.07, transformOrigin: '50% 100% -40px' }, '-=0.6')
+        .from('.landing-lede', { y: 20, opacity: 0, duration: 1 }, '-=0.8')
+        .from('.lf-tabs, .lf-hint, .lf-field, .lf-submit', { y: 24, opacity: 0, duration: 0.9, stagger: 0.08 }, '-=0.7')
+        .from('.queue-status', { y: 20, opacity: 0, duration: 0.8 }, '-=0.9')
+        .from('.landing-facts li', { y: 14, opacity: 0, duration: 0.7, stagger: 0.12 }, '-=0.5')
+        .from('.nexus-scene', { opacity: 0, scale: 1.08, duration: 2.2, ease: 'power2.out' }, 0);
+    }, rootRef);
+    return () => ctx.revert();
+  }, []);
+
+  return (
+    <div className="landing" ref={rootRef}>
+      <Suspense fallback={null}>
+        <NexusScene onPhase={setPhase} />
+      </Suspense>
+      <div className="landing-scrim" aria-hidden="true" />
+
+      <header className="landing-top">
+        <Logo size={42} />
+      </header>
+
+      <main className="landing-grid">
+        <section className="landing-pitch">
+          <h1 className="landing-title" aria-label={HEADLINE}>
+            {HEADLINE.split(' ').map((w, i) => (
+              <span className="hl-mask" key={i} aria-hidden="true">
+                <span className="hl-word">{w}</span>
+              </span>
+            ))}
           </h1>
-          <p className="subtitulo" data-aos="fade-up" data-aos-delay="200">
-            A rede social definitiva para invocadores. Conecte-se com jogadores,
-            compartilhe suas conquistas épicas e domine o Rift juntos.
+          <p className="landing-lede">
+            Chega de mandar mensagem em grupo e esperar alguém te chamar. Entre na fila e o DuoUp encontra um
+            jogador do seu elo, na rota que falta e no mesmo momento que você.
           </p>
-        </motion.div>
+          <section className="landing-form" aria-label="Entrar no DuoUp">
+            <LoginForm />
+          </section>
+        </section>
 
-        <motion.div
-          className="container-formulario"
-          variants={variacoesContainer}
-          initial="escondido"
-          animate="visivel"
-          data-aos="zoom-in"
-          data-aos-delay="400"
-        >
-          <LoginForm />
-        </motion.div>
-
-        <div className="rodape-pagina" data-aos="fade-up" data-aos-delay="600">
-          <p className="texto-rodape">
-            DuoUp não é endossado pela Riot Games e não reflete as opiniões ou
-            visões da Riot Games ou de qualquer pessoa oficialmente envolvida na
-            produção ou gerenciamento de League of Legends.
-          </p>
+        <div className="landing-stage">
+          <QueueStatus phase={phase} />
+          <ul className="landing-facts">
+            {FACTS.map((f) => (<li key={f}>{f}</li>))}
+          </ul>
         </div>
-      </div>
+      </main>
+
+      <footer className="landing-legal">
+        DuoUp não é endossado pela Riot Games e não reflete as opiniões da Riot Games ou de qualquer pessoa
+        oficialmente envolvida na produção ou gerenciamento de League of Legends.
+      </footer>
     </div>
   );
 };
 
 export default LandingPage;
-
