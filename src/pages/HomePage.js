@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import ChatMessage from '../components/ChatMessage';
 import UserPopover from '../components/UserPopover';
+import Feed from '../components/Feed';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
@@ -14,6 +15,7 @@ const HomePage = ({ user }) => {
   const [messages, setMessages] = useState([]);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [newMessage, setNewMessage] = useState('');
+  const [tab, setTab] = useState('feed');
   const messageFeedRef = useRef(null);
   const [popover, setPopover] = useState({ visible: false, userData: null, position: { x: 0, y: 0 } });
   const [replyingTo, setReplyingTo] = useState(null);
@@ -65,7 +67,7 @@ const HomePage = ({ user }) => {
     if (messageFeedRef.current) {
       messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, tab]);
 
   const handleUserClick = (targetUser, position) => {
     if (user?.uid === targetUser.uid) return;
@@ -132,6 +134,18 @@ const HomePage = ({ user }) => {
             ))}
           </div>
         </div>
+        <section className="taverna-center">
+        <div className="taverna-tabs" role="tablist" aria-label="Taverna">
+          {[['feed', 'Feed'], ['chat', 'Chat geral']].map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              {label}
+              {tab === id && <motion.span layoutId="taverna-tab-mark" className="taverna-tab-mark" />}
+            </button>
+          ))}
+        </div>
+        {tab === 'feed' ? (
+          <div className="taverna-feed"><Feed user={user} /></div>
+        ) : (
         <div className="chat-window-terminal">
           <div className="message-feed-terminal" ref={messageFeedRef}>
             <AnimatePresence>
@@ -171,6 +185,8 @@ const HomePage = ({ user }) => {
             )}
           </div>
         </div>
+        )}
+        </section>
       </main>
       <AnimatePresence>
         {popover.visible && (

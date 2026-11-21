@@ -283,3 +283,115 @@ export async function getMatchWithOpponent(matchId, myId) {
     theyAccepted: iAmA ? m.b_accepted : m.a_accepted,
   };
 }
+
+// ---------- Feed da Taverna (supabase/feed.sql) ----------
+const POST_BUCKET = 'post-images';
+export const FEED_PAGE = 12;
+
+// reduz o print antes de enviar: no máximo 1920px de largura, em WebP
+async function compressImage(file) {
+  if (file.type === 'image/gif') return { blob: file, ext: 'gif' }; // gifs animados ficam como estão
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1920 / bitmap.width);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86));
+  return { blob, ext: 'webp' };
+}
+
+export async function uploadPostImage(userId, file) {
+  const { blob, ext } = await compressImage(file);
+  if (blob.size > 5 * 1024 * 1024) throw new Error('Imagem muito grande, mesmo depois de comprimida. Use uma de até 5 MB.');
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(POST_BUCKET).upload(path, blob, { contentType: blob.type || `image/${ext}` });
+  if (error) throw new Error(error.message);
+  return supabase.storage.from(POST_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+const POST_SELECT = `id, body, images, created_at, user_id,
+  author:profiles!posts_user_id_fkey(id, nickname, avatar_url, elo_solo, riot_verified, profile_icon_id, rank_solo),
+  post_likes(count), post_comments(count)`;
+
+const mapAuthor = (a) => (a ? mapProfile({ ...a, top_champions: [], top_mastery: [] }) : null);
+
+const mapPost = (p, likedSet) => ({
+  id: p.id,
+  body: p.body,
+  images: p.images || [],
+  createdAt: p.created_at,
+  userId: p.user_id,
+  author: mapAuthor(p.author),
+  likes: p.post_likes?.[0]?.count ?? 0,
+  comments: p.post_comments?.[0]?.count ?? 0,
+  liked: likedSet.has(p.id),
+});
+
+// página do feed; `before` = created_at do último post já carregado
+export async function getFeed(myId, before = null) {
+  let q = supabase.from('posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(FEED_PAGE);
+  if (before) q = q.lt('created_at', before);
+  const rows = check(await q);
+  let liked = new Set();
+  if (myId && rows.length) {
+    const mine = check(await supabase.from('post_likes').select('post_id').eq('user_id', myId).in('post_id', rows.map((r) => r.id)));
+    liked = new Set(mine.map((l) => l.post_id));
+  }
+  return rows.map((r) => mapPost(r, liked));
+}
+
+export async function getPost(postId, myId) {
+  const row = check(await supabase.from('posts').select(POST_SELECT).eq('id', postId).maybeSingle());
+  if (!row) return null;
+  let liked = new Set();
+  if (myId) {
+    const mine = check(await supabase.from('post_likes').select('post_id').eq('user_id', myId).eq('post_id', postId));
+    liked = new Set(mine.map((l) => l.post_id));
+  }
+  return mapPost(row, liked);
+}
+
+export async function createPost(userId, body, images) {
+  return check(await supabase.from('posts').insert({ user_id: userId, body: body.trim(), images }).select('id').single());
+}
+
+export async function deletePost(postId) {
+  check(await supabase.from('posts').delete().eq('id', postId));
+}
+
+export async function setLike(postId, userId, like) {
+  if (like) {
+    const { error } = await supabase.from('post_likes').insert({ post_id: postId, user_id: userId });
+    if (error && error.code !== '23505') throw error;
+  } else {
+    check(await supabase.from('post_likes').delete().match({ post_id: postId, user_id: userId }));
+  }
+}
+
+export async function getComments(postId) {
+  const rows = check(await supabase
+    .from('post_comments')
+    .select('id, body, created_at, user_id, author:profiles!post_comments_user_id_fkey(id, nickname, avatar_url, riot_verified, profile_icon_id)')
+    .eq('post_id', postId)
+    .order('created_at', { ascending: true })
+    .limit(100));
+  return rows.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, userId: c.user_id, author: mapAuthor(c.author) }));
+}
+
+export async function addComment(postId, userId, body) {
+  check(await supabase.from('post_comments').insert({ post_id: postId, user_id: userId, body: body.trim() }));
+}
+
+export async function deleteComment(commentId) {
+  check(await supabase.from('post_comments').delete().eq('id', commentId));
+}
+
+export const timeAgo = (iso) => {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'agora';
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  if (s < 604800) return `${Math.floor(s / 86400)} d`;
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+};
