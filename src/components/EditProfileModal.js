@@ -8,7 +8,7 @@ Modal.setAppElement('#root');
 
 const allRoles = ["Top", "Jungle", "Mid", "ADC", "Support"];
 
-const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
+const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked = false }) => {
   // Estados para cada campo do formulário
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
@@ -79,15 +79,10 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
         };
       });
       
-    const updatedData = { 
-      nickname, 
-      bio, 
-      eloSoloQ, 
-      eloFlex, 
-      roles, 
-      avatarImageUrl,
-      topChampions: updatedChampions 
-    };
+    // Com a conta Riot vinculada, elo, ícone e campeões vêm da Riot e não são editáveis aqui
+    const updatedData = riotLinked
+      ? { nickname, bio, roles }
+      : { nickname, bio, eloSoloQ, eloFlex, roles, avatarImageUrl, topChampions: updatedChampions };
     onSave(updatedData);
   };
 
@@ -105,13 +100,16 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
         </div>
         <form onSubmit={handleSave} className="modal-form">
           
-          <div className="form-group avatar-edit-group">
+          {riotLinked && (
+            <p className="riot-note">Elo, ícone e campeões vêm da sua conta Riot. Use "Atualizar dados" no perfil para puxar as mudanças.</p>
+          )}
+          {!riotLinked && <div className="form-group avatar-edit-group">
             <label>Ícone do Perfil</label>
             <div className="avatar-preview-container">
               <img src={avatarImageUrl} alt="Avatar atual" className="avatar-preview" />
               <button type="button" onClick={() => setIsIconModalOpen(true)} className="button-secondary">Alterar Ícone</button>
             </div>
-          </div>
+          </div>}
 
           <div className="form-group">
             <label htmlFor="nickname">Nickname</label>
@@ -123,7 +121,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
             <textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} rows="3"></textarea>
           </div>
 
-          <div className="form-row">
+          {!riotLinked && <div className="form-row">
             <div className="form-group">
               <label htmlFor="eloSoloQ">Elo Solo/Duo</label>
               <input id="eloSoloQ" type="text" value={eloSoloQ} onChange={(e) => setEloSoloQ(e.target.value)} placeholder="Ex: Ouro IV"/>
@@ -132,7 +130,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
               <label htmlFor="eloFlex">Elo Flex</label>
               <input id="eloFlex" type="text" value={eloFlex} onChange={(e) => setEloFlex(e.target.value)} placeholder="Ex: Prata I"/>
             </div>
-          </div>
+          </div>}
 
           <div className="form-group">
             <label>Rotas</label>
@@ -146,7 +144,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
             </div>
           </div>
 
-          <div className="form-group">
+          {!riotLinked && <div className="form-group">
             <label>Top 3 Campeões</label>
             <div className="champions-form-group">
               {champions.map((champ, index) => (
@@ -160,7 +158,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div className="modal-actions">
             <button type="button" onClick={onRequestClose} className="button-secondary">Cancelar</button>

@@ -5,19 +5,74 @@ import { supabase } from './supabase';
 export const DEFAULT_AVATAR =
   "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2064%2064'%3E%3Crect%20width%3D'64'%20height%3D'64'%20fill%3D'%2315233a'%2F%3E%3Ccircle%20cx%3D'32'%20cy%3D'25'%20r%3D'11'%20fill%3D'%236b5428'%2F%3E%3Cpath%20d%3D'M12%2060c2-12%2010-18%2020-18s18%206%2020%2018z'%20fill%3D'%236b5428'%2F%3E%3Cpath%20d%3D'M22%2022l10-8%2010%208-3%202.6-7-5.6-7%205.6z'%20fill%3D'%23d4af6a'%2F%3E%3C%2Fsvg%3E";
 
-const PROFILE_COLUMNS = 'id, nickname, bio, avatar_url, elo_solo, elo_flex, role_primary, role_secondary, top_champions';
+const PROFILE_COLUMNS =
+  'id, nickname, bio, avatar_url, elo_solo, elo_flex, role_primary, role_secondary, top_champions, ' +
+  'riot_verified, riot_game_name, riot_tag_line, profile_icon_id, summoner_level, rank_solo, rank_flex, top_mastery, recent_form, riot_synced_at';
 
-export const mapProfile = (row) =>
-  row && {
+const TIERS_PT = {
+  IRON: 'Ferro', BRONZE: 'Bronze', SILVER: 'Prata', GOLD: 'Ouro', PLATINUM: 'Platina', EMERALD: 'Esmeralda',
+  DIAMOND: 'Diamante', MASTER: 'Mestre', GRANDMASTER: 'Grão-Mestre', CHALLENGER: 'Desafiante',
+};
+const APEX = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
+
+// { tier: 'GOLD', rank: 'II', lp: 45 } -> "Ouro II · 45 PDL"
+export const formatRank = (r) => {
+  if (!r?.tier) return '';
+  const name = TIERS_PT[r.tier] || r.tier;
+  return `${APEX.includes(r.tier) ? name : `${name} ${r.rank}`} · ${r.lp} PDL`;
+};
+
+export const profileIconUrl = (id) =>
+  `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`;
+
+// Com a conta Riot vinculada, elo, campeões e ícone vêm da Riot; sem ela, do que o jogador digitou.
+export const mapProfile = (row) => {
+  if (!row) return row;
+  const linked = !!row.riot_verified;
+  return {
     uid: row.id,
     nickname: row.nickname,
     bio: row.bio || '',
-    avatarImageUrl: row.avatar_url || '',
-    eloSoloQ: row.elo_solo || '',
-    eloFlex: row.elo_flex || '',
+    avatarImageUrl: linked && row.profile_icon_id != null ? profileIconUrl(row.profile_icon_id) : row.avatar_url || '',
+    eloSoloQ: linked ? formatRank(row.rank_solo) || 'Sem elo' : row.elo_solo || '',
+    eloFlex: linked ? formatRank(row.rank_flex) || 'Sem elo' : row.elo_flex || '',
     roles: { primary: row.role_primary || null, secondary: row.role_secondary || null },
-    topChampions: row.top_champions || [],
+    topChampions: linked && row.top_mastery?.length ? row.top_mastery : row.top_champions || [],
+    riot: linked
+      ? {
+          gameName: row.riot_game_name,
+          tagLine: row.riot_tag_line,
+          level: row.summoner_level,
+          rankSolo: row.rank_solo,
+          rankFlex: row.rank_flex,
+          recentForm: row.recent_form,
+          syncedAt: row.riot_synced_at,
+        }
+      : null,
   };
+};
+
+// ---------- Riot (via Edge Function "riot") ----------
+export async function riotAction(action, payload = {}) {
+  const { data, error } = await supabase.functions.invoke('riot', { body: { action, ...payload } });
+  if (error) {
+    // a função devolve { error: "mensagem" } no corpo das respostas de erro
+    let message = 'Não foi possível falar com a Riot agora.';
+    let body = null;
+    try {
+      body = await error.context?.json();
+      if (body?.error) message = body.error;
+    } catch { /* corpo não era JSON */ }
+    const err = new Error(message);
+    err.details = body;
+    throw err;
+  }
+  return data;
+}
+
+export async function getRiotLinkRequest(uid) {
+  return check(await supabase.from('riot_link_requests').select('game_name, tag_line, expected_icon, created_at').eq('user_id', uid).maybeSingle());
+}
 
 const check = ({ data, error }) => {
   if (error) throw error;
