@@ -12,6 +12,9 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
   // Estados para cada campo do formulário
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
+  const [honorLevel, setHonorLevel] = useState('');
+  const [clashTrophies, setClashTrophies] = useState(0);
+  const [clashBestTier, setClashBestTier] = useState('');
   const [eloSoloQ, setEloSoloQ] = useState('');
   const [eloFlex, setEloFlex] = useState('');
   const [roles, setRoles] = useState({ primary: null, secondary: null });
@@ -28,6 +31,9 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
     if (userData) {
       setNickname(userData.nickname || '');
       setBio(userData.bio || '');
+      setHonorLevel(userData.honorLevel ?? '');
+      setClashTrophies(userData.clashTrophies ?? 0);
+      setClashBestTier(userData.clashBestTier ?? '');
       setEloSoloQ(userData.eloSoloQ || '');
       setEloFlex(userData.eloFlex || '');
       setRoles(userData.roles || { primary: null, secondary: null });
@@ -83,6 +89,9 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
     const updatedData = riotLinked
       ? { nickname, bio, roles }
       : { nickname, bio, eloSoloQ, eloFlex, roles, avatarImageUrl, topChampions: updatedChampions };
+    updatedData.honorLevel = honorLevel === '' ? null : Number(honorLevel);
+    updatedData.clashTrophies = Math.max(0, Math.min(999, Number(clashTrophies) || 0));
+    updatedData.clashBestTier = clashBestTier === '' ? null : Number(clashBestTier);
     onSave(updatedData);
   };
 
@@ -143,6 +152,34 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
                 })}
             </div>
           </div>
+
+          <fieldset className="declared-group">
+            <legend>Informado por você</legend>
+            <p className="declared-hint">A API da Riot não mostra honra nem troféus do Clash. Esses dados aparecem no perfil marcados como "declarado".</p>
+            <div className="form-row declared-row">
+              <div className="form-group">
+                <label htmlFor="honorLevel">Nível de honra</label>
+                <select id="honorLevel" value={honorLevel} onChange={(e) => setHonorLevel(e.target.value)}>
+                  <option value="">Não mostrar</option>
+                  {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>Nível {n}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="clashTrophies">Troféus do Clash</label>
+                <input id="clashTrophies" type="number" min="0" max="999" value={clashTrophies} onChange={(e) => setClashTrophies(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label htmlFor="clashBestTier">Melhor tier no Clash</label>
+                <select id="clashBestTier" value={clashBestTier} onChange={(e) => setClashBestTier(e.target.value)}>
+                  <option value="">Nenhum</option>
+                  <option value="1">Tier I</option>
+                  <option value="2">Tier II</option>
+                  <option value="3">Tier III</option>
+                  <option value="4">Tier IV</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
 
           {!riotLinked && <div className="form-group">
             <label>Top 3 Campeões</label>
