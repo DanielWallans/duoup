@@ -1,0 +1,157 @@
+// Camada de dados: tudo que fala com o Supabase passa por aqui.
+// Converte as linhas do banco (snake_case) para o formato que os componentes já usam.
+import { supabase } from './supabase';
+
+export const DEFAULT_AVATAR =
+  "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2064%2064'%3E%3Crect%20width%3D'64'%20height%3D'64'%20fill%3D'%2315233a'%2F%3E%3Ccircle%20cx%3D'32'%20cy%3D'25'%20r%3D'11'%20fill%3D'%236b5428'%2F%3E%3Cpath%20d%3D'M12%2060c2-12%2010-18%2020-18s18%206%2020%2018z'%20fill%3D'%236b5428'%2F%3E%3Cpath%20d%3D'M22%2022l10-8%2010%208-3%202.6-7-5.6-7%205.6z'%20fill%3D'%23d4af6a'%2F%3E%3C%2Fsvg%3E";
+
+const PROFILE_COLUMNS = 'id, nickname, bio, avatar_url, elo_solo, elo_flex, role_primary, role_secondary, top_champions';
+
+export const mapProfile = (row) =>
+  row && {
+    uid: row.id,
+    nickname: row.nickname,
+    bio: row.bio || '',
+    avatarImageUrl: row.avatar_url || '',
+    eloSoloQ: row.elo_solo || '',
+    eloFlex: row.elo_flex || '',
+    roles: { primary: row.role_primary || null, secondary: row.role_secondary || null },
+    topChampions: row.top_champions || [],
+  };
+
+const check = ({ data, error }) => {
+  if (error) throw error;
+  return data;
+};
+
+// ---------- Perfis ----------
+export async function getProfile(uid) {
+  const row = check(await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', uid).maybeSingle());
+  return mapProfile(row);
+}
+
+export async function updateMyProfile(uid, p) {
+  const patch = {};
+  if (p.nickname !== undefined) patch.nickname = p.nickname.trim();
+  if (p.bio !== undefined) patch.bio = p.bio;
+  if (p.avatarImageUrl !== undefined) patch.avatar_url = p.avatarImageUrl;
+  if (p.eloSoloQ !== undefined) patch.elo_solo = p.eloSoloQ;
+  if (p.eloFlex !== undefined) patch.elo_flex = p.eloFlex;
+  if (p.roles !== undefined) {
+    patch.role_primary = p.roles.primary || null;
+    patch.role_secondary = p.roles.secondary || null;
+  }
+  if (p.topChampions !== undefined) patch.top_champions = p.topChampions;
+  check(await supabase.from('profiles').update(patch).eq('id', uid));
+}
+
+export async function getFeedbackCounts(uid) {
+  return check(await supabase.rpc('feedback_counts', { target: uid })) || {};
+}
+
+export async function sendFeedback(fromId, toId, type) {
+  check(await supabase.from('profile_feedback').upsert({ from_id: fromId, to_id: toId, type, created_at: new Date().toISOString() }));
+}
+
+// ---------- Amizades ----------
+export async function sendFriendRequest(myId, targetId) {
+  const { error } = await supabase.from('friendships').insert({ requester_id: myId, addressee_id: targetId });
+  if (error) {
+    if (error.code === '23505') throw new Error('Já existe um pedido ou amizade com este jogador.');
+    throw error;
+  }
+}
+
+export async function acceptFriendRequest(myId, requesterId) {
+  check(await supabase.from('friendships').update({ status: 'accepted' }).eq('requester_id', requesterId).eq('addressee_id', myId));
+}
+
+export async function removeFriendship(myId, otherId) {
+  check(
+    await supabase
+      .from('friendships')
+      .delete()
+      .or(`and(requester_id.eq.${myId},addressee_id.eq.${otherId}),and(requester_id.eq.${otherId},addressee_id.eq.${myId})`)
+  );
+}
+
+// Retorna { friends: [...perfis], requests: [...perfis que me pediram] }
+export async function getFriendships(myId) {
+  const rows = check(
+    await supabase
+      .from('friendships')
+      .select(`status, requester_id, addressee_id,
+        requester:profiles!friendships_requester_id_fkey(${PROFILE_COLUMNS}),
+        addressee:profiles!friendships_addressee_id_fkey(${PROFILE_COLUMNS})`)
+  );
+  const friends = [];
+  const requests = [];
+  for (const r of rows) {
+    const other = mapProfile(r.requester_id === myId ? r.addressee : r.requester);
+    if (r.status === 'accepted') friends.push(other);
+    else if (r.addressee_id === myId) requests.push(other);
+  }
+  return { friends, requests };
+}
+
+// ---------- Chat geral ----------
+const mapGeneralMessage = (m) => ({
+  id: m.id,
+  text: m.text,
+  createdAt: m.created_at,
+  user: {
+    uid: m.author?.id,
+    nickname: m.author?.nickname || 'Jogador',
+    eloSoloQ: m.author?.elo_solo || 'Unranked',
+    avatarUrl: m.author?.avatar_url || DEFAULT_AVATAR,
+  },
+  replyingTo: m.parent
+    ? { originalMessageId: m.parent.id, originalSenderNickname: m.parent.author?.nickname, originalMessageText: m.parent.text }
+    : null,
+  reactions: (m.message_reactions || []).reduce((acc, r) => {
+    (acc[r.emoji] = acc[r.emoji] || []).push({ uid: r.user_id, nickname: r.profiles?.nickname || '' });
+    return acc;
+  }, {}),
+});
+
+export async function getGeneralMessages(limit = 50) {
+  const rows = check(
+    await supabase
+      .from('general_messages')
+      .select(`id, text, created_at,
+        author:profiles!general_messages_user_id_fkey(id, nickname, elo_solo, avatar_url),
+        parent:reply_to(id, text, author:profiles!general_messages_user_id_fkey(nickname)),
+        message_reactions(emoji, user_id, profiles(nickname))`)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+  );
+  return rows.reverse().map(mapGeneralMessage);
+}
+
+export async function sendGeneralMessage(userId, text, replyTo = null) {
+  check(await supabase.from('general_messages').insert({ user_id: userId, text: text.trim(), reply_to: replyTo }));
+}
+
+export async function toggleReaction(userId, messageId, emoji, alreadyReacted) {
+  if (alreadyReacted) {
+    check(await supabase.from('message_reactions').delete().match({ message_id: messageId, user_id: userId, emoji }));
+  } else {
+    check(await supabase.from('message_reactions').insert({ message_id: messageId, user_id: userId, emoji }));
+  }
+}
+
+// ---------- Chat privado ----------
+export async function getPrivateMessages(myId, friendId) {
+  return check(
+    await supabase
+      .from('private_messages')
+      .select('id, sender_id, recipient_id, text, created_at')
+      .or(`and(sender_id.eq.${myId},recipient_id.eq.${friendId}),and(sender_id.eq.${friendId},recipient_id.eq.${myId})`)
+      .order('created_at', { ascending: true })
+      .limit(200)
+  );
+}
+
+export async function sendPrivateMessage(myId, friendId, text) {
+  check(await supabase.from('private_messages').insert({ sender_id: myId, recipient_id: friendId, text: text.trim() }));
+}

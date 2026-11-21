@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Modal from 'react-modal';
 import IconSelectorModal from './IconSelectorModal'; // O seletor de ícones que criamos
+import { DEFAULT_AVATAR } from '../api';
 import '../styles/EditProfileModal.css';
 
 Modal.setAppElement('#root');
@@ -30,7 +31,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave }) => {
       setEloSoloQ(userData.eloSoloQ || '');
       setEloFlex(userData.eloFlex || '');
       setRoles(userData.roles || { primary: null, secondary: null });
-      setAvatarImageUrl(userData.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png');
+      setAvatarImageUrl(userData.avatarImageUrl || DEFAULT_AVATAR);
       
       const existingChamps = userData.topChampions || [];
       const champsData = [0, 1, 2].map(i => ({

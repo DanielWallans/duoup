@@ -6,7 +6,7 @@
   justify-content: center;
   min-height: 100vh;
   background: linear-gradient(135deg, #0a1428 0%, #0f2027 50%, #203a43 100%);
-  font-family: 'Rajdhani', sans-serif;
+  font-family: var(--font-body);
 }
 
 .create-profile-box {
@@ -20,7 +20,7 @@
 }
 
 .create-profile-box h1 {
-  font-family: 'Orbitron', sans-serif;
+  font-family: var(--font-title);
   color: #c8aa6e;
 }
 

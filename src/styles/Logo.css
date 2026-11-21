@@ -1,0 +1,19 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  line-height: 1;
+}
+.logo-mark { flex-shrink: 0; overflow: visible; filter: drop-shadow(0 0 10px rgba(212, 175, 106, 0.25)); }
+.logo-word {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  color: var(--mist);
+}
+.logo-word-up { color: var(--gold); }
+
+/* ao passar o mouse, as divisas "sobem" uma depois da outra */
+.lm-chev { transition: transform 0.45s var(--ease-forge); }
+a:hover .lm-chev-high, .logo:hover .lm-chev-high { transform: translateY(-3px); }
+a:hover .lm-chev-low, .logo:hover .lm-chev-low { transform: translateY(-3px); transition-delay: 0.08s; }

@@ -1,16 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import ChatMessage from '../components/ChatMessage';
 import UserPopover from '../components/UserPopover';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
-import '../styles/HomePage.css';
-
-// Importações do Firebase para o frontend
-import { db, auth } from '../firebase';
-import { collection, query, onSnapshot, orderBy, addDoc, serverTimestamp, getDocs, limit, doc, getDoc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { toast } from 'react-toastify';
+import { supabase } from '../supabase';
+import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, DEFAULT_AVATAR } from '../api';
+import '../styles/HomePage.css';
 
 const HomePage = ({ user }) => {
   const [messages, setMessages] = useState([]);
@@ -20,135 +18,99 @@ const HomePage = ({ user }) => {
   const [popover, setPopover] = useState({ visible: false, userData: null, position: { x: 0, y: 0 } });
   const [replyingTo, setReplyingTo] = useState(null);
 
-  useEffect(() => {
-    const q = query(collection(db, "general-chat"), orderBy("timestamp", "asc"), limit(50));
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const msgs = [];
-      querySnapshot.forEach((doc) => {
-        msgs.push({ id: doc.id, ...doc.data() });
-      });
-      setMessages(msgs);
-    });
-    return () => unsubscribe();
+  const loadMessages = useCallback(async () => {
+    try {
+      setMessages(await getGeneralMessages(50));
+    } catch (error) {
+      console.error('Erro ao carregar o chat:', error);
+    }
   }, []);
 
-  // Efeito para buscar a lista de usuários/amigos do backend
+  // Chat geral em tempo real
   useEffect(() => {
-    if (!user) return;
+    loadMessages();
+    const channel = supabase
+      .channel('general-chat')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'general_messages' }, loadMessages)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, loadMessages)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [loadMessages]);
 
-    const fetchUsersAndFriends = async () => {
-      try {
-        // Esta rota agora pode ser usada para buscar todos os usuários ou amigos
-        // Por enquanto, vamos assumir que ela busca todos os usuários online
-        const response = await fetch(`http://localhost:4000/api/friends/${user.uid}`);
-        const data = await response.json();
-        if (response.ok && data.success) {
-          // A lógica aqui pode precisar de ajuste dependendo do que a API retorna.
-          // Se a API retornar todos os usuários, filtramos o usuário atual.
-          // Se retornar amigos, podemos querer outra lista para "outros usuários".
-          setOnlineUsers(data.friends.filter(u => u.id !== user.uid));
-        } else {
-          toast.error(data.error || 'Não foi possível carregar os usuários.');
+  // Jogadores online de verdade (Supabase Presence)
+  useEffect(() => {
+    const channel = supabase.channel('online-users', { config: { presence: { key: user?.uid || `visitante-${Math.random()}` } } });
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        const list = Object.values(state)
+          .map(entries => entries[0])
+          .filter(p => p && p.uid && p.uid !== user?.uid);
+        setOnlineUsers(list);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED' && user?.nickname) {
+          await channel.track({
+            uid: user.uid,
+            nickname: user.nickname,
+            avatarUrl: user.avatarImageUrl || DEFAULT_AVATAR,
+            eloSoloQ: user.eloSoloQ || 'Unranked',
+          });
         }
-      } catch (error) {
-        console.error("Erro ao buscar usuários:", error);
-        toast.error('Falha na comunicação com o servidor para buscar usuários.');
-      }
-    };
-
-    fetchUsersAndFriends();
-  }, [user]);
-
+      });
+    return () => { supabase.removeChannel(channel); };
+  }, [user?.uid, user?.nickname, user?.avatarImageUrl, user?.eloSoloQ]);
 
   useEffect(() => {
     if (messageFeedRef.current) {
-        messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
+      messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
     }
   }, [messages]);
 
-  const handleUserClick = (targetUser, position) => { 
-    if(user?.uid === targetUser.uid) return;
-    setPopover({ visible: true, userData: targetUser, position }); 
+  const handleUserClick = (targetUser, position) => {
+    if (user?.uid === targetUser.uid) return;
+    setPopover({ visible: true, userData: targetUser, position });
   };
   const closePopover = () => { setPopover({ visible: false, userData: null, position: { x: 0, y: 0 } }); };
 
-  // Função que chama o backend (já estava correta)
   const handleAddFriend = async (targetId) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      return toast.error("Você precisa de estar logado para adicionar amigos.");
-    }
-    if (!targetId || currentUser.uid === targetId) return;
-
+    if (!user) return toast.error('Você precisa estar logado para adicionar amigos.');
+    if (!targetId || user.uid === targetId) return;
     try {
-      const response = await fetch('http://localhost:4000/api/friends/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          currentUserUid: currentUser.uid,
-          targetUserId: targetId,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) { throw new Error(data.error || 'Ocorreu um erro.'); }
-      toast.success(data.message);
+      await sendFriendRequest(user.uid, targetId);
+      toast.success('Pedido de amizade enviado!');
     } catch (error) {
-      console.error("Erro ao adicionar amigo (frontend):", error);
-      toast.error(error.message);
+      console.error('Erro ao adicionar amigo:', error);
+      toast.error(error.message || 'Não foi possível enviar o pedido.');
     }
   };
-  
+
   const handleSetReply = (message) => { setReplyingTo(message); };
   const cancelReply = () => { setReplyingTo(null); };
-  
+
   const handleReaction = async (messageId, emoji) => {
     if (!user) return;
-    const messageRef = doc(db, 'general-chat', messageId);
+    const msg = messages.find(m => m.id === messageId);
+    const already = !!msg?.reactions?.[emoji]?.some(r => r.uid === user.uid);
     try {
-      const docSnap = await getDoc(messageRef);
-      if (!docSnap.exists()) return;
-
-      const messageData = docSnap.data();
-      const reactions = messageData.reactions || {};
-      const reactorsForEmoji = reactions[emoji] || [];
-      const userReactionIndex = reactorsForEmoji.findIndex(reactor => reactor.uid === user.uid);
-
-      if (userReactionIndex > -1) {
-        const userReaction = reactorsForEmoji[userReactionIndex];
-        await updateDoc(messageRef, { [`reactions.${emoji}`]: arrayRemove(userReaction) });
-      } else {
-        await updateDoc(messageRef, { [`reactions.${emoji}`]: arrayUnion({ uid: user.uid, nickname: user.nickname }) });
-      }
+      await toggleReaction(user.uid, messageId, emoji, already);
     } catch (error) {
-      console.error("Erro ao reagir:", error);
-      toast.error("Não foi possível reagir.");
+      console.error('Erro ao reagir:', error);
+      toast.error('Não foi possível reagir.');
     }
   };
-  
+
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (newMessage.trim() === '' || !user) return;
-    const messageData = {
-      text: newMessage,
-      timestamp: serverTimestamp(),
-      user: {
-        uid: user.uid,
-        nickname: user.nickname,
-        eloSoloQ: user.eloSoloQ || 'Unranked',
-        avatarUrl: user.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'
-      },
-      reactions: {}
-    };
-    if (replyingTo) {
-      messageData.replyingTo = {
-        originalMessageId: replyingTo.id,
-        originalSenderNickname: replyingTo.user.nickname,
-        originalMessageText: replyingTo.text,
-      };
+    try {
+      await sendGeneralMessage(user.uid, newMessage, replyingTo?.id || null);
+      setNewMessage('');
+      setReplyingTo(null);
+    } catch (error) {
+      console.error('Erro ao enviar mensagem:', error);
+      toast.error('Não foi possível enviar a mensagem.');
     }
-    await addDoc(collection(db, "general-chat"), messageData);
-    setNewMessage('');
-    setReplyingTo(null);
   };
 
   return (
@@ -156,28 +118,27 @@ const HomePage = ({ user }) => {
       <Header user={user} />
       <main className="terminal-layout">
         <div className="online-users-panel">
-            <h2 className="panel-title">Jogadores Online</h2>
-            <div className="user-list">
-              {onlineUsers.map(onlineUser => (
-                <div className="user-list-item" key={onlineUser.uid} onClick={(e) => {
-                  if(user?.uid === onlineUser.uid) return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  handleUserClick(onlineUser, { x: rect.right + 5, y: rect.top })
-                }}>
-                  <img src={onlineUser.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={onlineUser.nickname} />
-                  <span>{onlineUser.nickname}</span>
-                  <FaCircle className="status-indicator online"/>
-                </div>
-              ))}
-            </div>
+          <h2 className="panel-title">Online agora: {onlineUsers.length}</h2>
+          <div className="user-list">
+            {onlineUsers.map(onlineUser => (
+              <div className="user-list-item" key={onlineUser.uid} onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                handleUserClick(onlineUser, { x: rect.right + 5, y: rect.top });
+              }}>
+                <img src={onlineUser.avatarUrl || DEFAULT_AVATAR} alt={onlineUser.nickname} />
+                <span>{onlineUser.nickname}</span>
+                <FaCircle className="status-indicator online" />
+              </div>
+            ))}
+          </div>
         </div>
         <div className="chat-window-terminal">
           <div className="message-feed-terminal" ref={messageFeedRef}>
             <AnimatePresence>
               {messages.map(msg => (
-                <ChatMessage 
-                  key={msg.id} 
-                  message={msg} 
+                <ChatMessage
+                  key={msg.id}
+                  message={msg}
                   currentUser={user}
                   onUserClick={handleUserClick}
                   onReactionClick={handleReaction}
@@ -198,15 +159,15 @@ const HomePage = ({ user }) => {
                 </motion.div>
               )}
             </AnimatePresence>
-            {user ? ( 
+            {user ? (
               <form className="message-input-form-terminal" onSubmit={handleSendMessage}>
-                <input type="text" className="message-input-terminal" placeholder="Digite a sua mensagem..." value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
+                <input type="text" className="message-input-terminal" placeholder="Digite a sua mensagem..." maxLength={1000} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
                 <button type="submit" className="send-button-terminal"><FaPaperPlane /></button>
-              </form> 
-            ) : ( 
+              </form>
+            ) : (
               <div className="login-prompt-bar">
                 <Link to="/login" className="login-prompt-button">Faça login para participar do chat!</Link>
-              </div> 
+              </div>
             )}
           </div>
         </div>
@@ -219,4 +180,5 @@ const HomePage = ({ user }) => {
     </div>
   );
 };
+
 export default HomePage;

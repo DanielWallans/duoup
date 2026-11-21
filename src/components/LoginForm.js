@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { auth, db } from '../firebase';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc } from "firebase/firestore";
+import { motion, AnimatePresence } from 'framer-motion';
+import { supabase } from '../supabase';
 import '../styles/LoginForm.css';
 
 const LoginForm = () => {
@@ -19,89 +17,105 @@ const LoginForm = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMensagem(null);
-    if (modoRegistro && !nickname.trim()) {
-        setMensagem({ tipo: 'erro', texto: 'Por favor, preencha um nickname.' });
-        return;
+    if (modoRegistro && nickname.trim().length < 2) {
+      setMensagem({ tipo: 'erro', texto: 'Escolha um nickname com pelo menos 2 caracteres.' });
+      return;
     }
     if (modoRegistro && senha !== confirmSenha) {
-        setMensagem({ tipo: 'erro', texto: 'As senhas não coincidem.' });
-        return;
+      setMensagem({ tipo: 'erro', texto: 'As senhas não coincidem.' });
+      return;
     }
     setLoading(true);
     try {
       if (modoRegistro) {
-        const userCredential = await createUserWithEmailAndPassword(auth, email, senha);
-        const newUser = userCredential.user;
-        await setDoc(doc(db, "users", newUser.uid), {
-          nickname: nickname,
-          email: newUser.email,
-          bio: "",
-          eloSoloQ: "",
-          eloFlex: "",
-          roles: { primary: null, secondary: null }, // ESTRUTURA ATUALIZADA
-          topChampions: [],
-          feedback: { gentil: 0, bomCompanheiro: 0, estrategico: 0, toxico: 0, afk: 0 }
+        // O perfil é criado automaticamente no banco (trigger handle_new_user)
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password: senha,
+          options: { data: { nickname: nickname.trim() } },
         });
-        setMensagem({ tipo: 'sucesso', texto: 'Conta criada! Agora você pode fazer o login.' });
+        if (error) throw error;
+        if (data.session) {
+          navigate('/home');
+          return;
+        }
+        setMensagem({ tipo: 'sucesso', texto: 'Conta criada! Confirme o seu email e depois faça o login.' });
         setModoRegistro(false);
         setConfirmSenha('');
         setNickname('');
       } else {
-        await signInWithEmailAndPassword(auth, email, senha);
+        const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+        if (error) throw error;
         navigate('/home');
       }
     } catch (err) {
-      let friendlyMessage = 'Ocorreu um erro. Tente novamente.';
-      if (err.code === 'auth/email-already-in-use') friendlyMessage = 'Este email já está em uso.';
-      if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') friendlyMessage = 'Email ou senha inválidos.';
+      const msg = (err?.message || '').toLowerCase();
+      console.error('Erro de autenticação:', err);
+      let friendlyMessage = `Ocorreu um erro: ${err?.message || 'tente novamente.'}`;
+      if (msg.includes('already registered')) friendlyMessage = 'Este email já está em uso.';
+      else if (msg.includes('invalid login credentials')) friendlyMessage = 'Email ou senha inválidos.';
+      else if (msg.includes('email not confirmed')) friendlyMessage = 'Confirme o seu email antes de entrar.';
+      else if (msg.includes('password')) friendlyMessage = 'A senha precisa ter pelo menos 6 caracteres.';
       setMensagem({ tipo: 'erro', texto: friendlyMessage });
     } finally {
       setLoading(false);
     }
   };
 
-  const variacoesBotao = {
-    hover: { scale: 1.05, transition: { duration: 0.2 } },
-    tap: { scale: 0.95 }
+  const trocarModo = (registro) => {
+    setModoRegistro(registro);
+    setMensagem(null);
   };
 
+  const campo = (id, label, props, animated = false) => (
+    <motion.label
+      key={id}
+      className="lf-field"
+      layout
+      initial={animated ? { opacity: 0, height: 0 } : false}
+      animate={{ opacity: 1, height: 'auto' }}
+      exit={{ opacity: 0, height: 0 }}
+      transition={{ duration: 0.3, ease: [0.7, 0, 0.2, 1] }}
+    >
+      <span className="lf-label">{label}</span>
+      <input id={id} className="lf-input" required {...props} />
+    </motion.label>
+  );
+
   return (
-    <div className="formulario-login">
-      <div className="cabecalho-formulario">
-        <h2 className="titulo-formulario">{modoRegistro ? 'Criar Conta' : 'Entrar na Rift'}</h2>
-        <div className="barra-hextech"></div>
+    <div className="login-form">
+      <div className="lf-tabs" role="tablist" aria-label="Entrar ou criar conta">
+        {[['entrar', 'Entrar', false], ['criar', 'Criar conta', true]].map(([key, text, registro]) => (
+          <button key={key} type="button" role="tab" aria-selected={modoRegistro === registro} className={`lf-tab ${modoRegistro === registro ? 'active' : ''}`} onClick={() => trocarModo(registro)}>
+            {text}
+            {modoRegistro === registro && <motion.span layoutId="lf-tab-mark" className="lf-tab-mark" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+          </button>
+        ))}
       </div>
-      {mensagem && (<div className={`mensagem ${mensagem.tipo}`} role="alert">{mensagem.texto}</div>)}
-      <form onSubmit={handleSubmit} className="form">
-        {modoRegistro && (
-          <div className="grupo-input">
-            <label htmlFor="nickname" className="label-input">Nickname</label>
-            <input type="text" id="nickname" className="campo-input" placeholder="Seu nome de invocador" value={nickname} onChange={(e) => setNickname(e.target.value)} required />
-          </div>
+
+      <p className="lf-hint">{modoRegistro ? 'Leva menos de um minuto. Depois é só entrar na fila.' : 'Bem-vindo de volta, invocador.'}</p>
+
+      <AnimatePresence>
+        {mensagem && (
+          <motion.div className={`lf-message ${mensagem.tipo}`} role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {mensagem.texto}
+          </motion.div>
         )}
-        <div className="grupo-input">
-          <label htmlFor="email" className="label-input">Email</label>
-          <input type="email" id="email" className="campo-input" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </div>
-        <div className="grupo-input">
-          <label htmlFor="senha" className="label-input">Senha</label>
-          <input type="password" id="senha" className="campo-input" placeholder="••••••••" value={senha} onChange={(e) => setSenha(e.target.value)} required />
-        </div>
-        {modoRegistro && (
-          <div className="grupo-input">
-            <label htmlFor="confirmSenha" className="label-input">Confirme a senha</label>
-            <input type="password" id="confirmSenha" className="campo-input" placeholder="••••••••" value={confirmSenha} onChange={(e) => setConfirmSenha(e.target.value)} required />
-          </div>
-        )}
-        <motion.button type="submit" className="botao-primario" disabled={loading} variants={variacoesBotao} whileHover="hover" whileTap="tap">
-          {loading ? 'Carregando...' : (modoRegistro ? 'Criar Conta' : 'Entrar')}
+      </AnimatePresence>
+
+      <form onSubmit={handleSubmit} className="lf-form">
+        <AnimatePresence initial={false}>
+          {modoRegistro && campo('nickname', 'Nickname', { type: 'text', placeholder: 'Como te chamam no Rift', maxLength: 24, value: nickname, onChange: (e) => setNickname(e.target.value) }, true)}
+        </AnimatePresence>
+        {campo('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'voce@email.com', value: email, onChange: (e) => setEmail(e.target.value) })}
+        {campo('senha', 'Senha', { type: 'password', autoComplete: modoRegistro ? 'new-password' : 'current-password', placeholder: 'Mínimo de 6 caracteres', value: senha, onChange: (e) => setSenha(e.target.value) })}
+        <AnimatePresence initial={false}>
+          {modoRegistro && campo('confirmSenha', 'Confirme a senha', { type: 'password', autoComplete: 'new-password', placeholder: 'Repita a senha', value: confirmSenha, onChange: (e) => setConfirmSenha(e.target.value) }, true)}
+        </AnimatePresence>
+
+        <motion.button type="submit" className="hx-button lf-submit" disabled={loading} layout>
+          {loading ? 'Conectando...' : (modoRegistro ? 'Criar conta' : 'Entrar')}
         </motion.button>
-        <div className="toggle-modo">
-          <p className="texto-toggle">{modoRegistro ? 'Já tem uma conta?' : 'Ainda não tem conta?'}</p>
-          <motion.button type="button" className="botao-secundario" onClick={() => setModoRegistro(!modoRegistro)} variants={variacoesBotao} whileHover="hover" whileTap="tap">
-            {modoRegistro ? 'Fazer Login' : 'Cadastre-se'}
-          </motion.button>
-        </div>
       </form>
     </div>
   );

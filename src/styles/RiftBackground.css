@@ -1,0 +1,66 @@
+.rift-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--abyss-deep);
+}
+
+.rift-glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(40% 35% at 18% 20%, rgba(79, 214, 227, 0.14), transparent 70%),
+    radial-gradient(45% 40% at 85% 80%, rgba(212, 175, 106, 0.13), transparent 70%),
+    radial-gradient(60% 50% at 50% 50%, var(--abyss), var(--abyss-deep) 80%);
+  animation: rift-breathe 18s ease-in-out infinite alternate;
+}
+
+.rift-rune {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(130vmin, 1100px);
+  height: min(130vmin, 1100px);
+  translate: -50% -50%;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 0.6;
+  opacity: 0.09;
+  animation: rift-spin 160s linear infinite;
+}
+
+.rift-embers span {
+  position: absolute;
+  bottom: -10px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px 2px rgba(243, 220, 166, 0.6);
+  opacity: 0;
+  animation-name: rift-ember;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.rift-embers span:nth-child(3n) {
+  background: var(--arcane);
+  box-shadow: 0 0 8px 2px rgba(79, 214, 227, 0.6);
+}
+
+.rift-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 12, 0.75));
+}
+
+@keyframes rift-spin { to { rotate: 360deg; } }
+
+@keyframes rift-breathe {
+  from { transform: scale(1) translate(0, 0); }
+  to { transform: scale(1.08) translate(2%, -2%); }
+}
+
+@keyframes rift-ember {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 0.9; }
+  100% { transform: translate(40px, -105vh); opacity: 0; }
+}

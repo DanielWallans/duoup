@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase'; // Mantemos o 'auth' para pegar o UID do usuário
-// import { doc, setDoc } from 'firebase/firestore'; // Removido
-import '../styles/CreateProfile.css'; // Vamos criar este CSS a seguir
+import { updateMyProfile } from '../api';
+import '../styles/CreateProfile.css';
 
-const CreateProfile = () => {
+const CreateProfile = ({ user, onSaved }) => {
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -12,49 +11,19 @@ const CreateProfile = () => {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!nickname.trim()) {
-      setError('Por favor, escolha um nickname.');
+    if (nickname.trim().length < 2) {
+      setError('Escolha um nickname com pelo menos 2 caracteres.');
       return;
     }
-
     setLoading(true);
-    const user = auth.currentUser;
-    if (user) {
-      try {
-        const profileData = {
-          nickname: nickname,
-          email: user.email,
-          bio: "",
-          eloSoloQ: "",
-          eloFlex: "",
-          roles: [],
-          topChampions: [],
-          feedback: { gentil: 0, bomCompanheiro: 0, estrategico: 0, toxico: 0, afk: 0 }
-        };
-
-        const response = await fetch('http://localhost:4000/api/users/profile', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ uid: user.uid, profileData }),
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || 'Falha ao salvar o perfil no servidor.');
-        }
-        
-        navigate('/home');
-      } catch (err) {
-        console.error("Erro ao salvar perfil:", err);
-        setError("Não foi possível salvar seu perfil. Tente novamente.");
-        setLoading(false);
-      }
-    } else {
-        setError("Usuário não encontrado. Por favor, faça login novamente.");
-        setLoading(false);
+    try {
+      await updateMyProfile(user.uid, { nickname });
+      await onSaved?.();
+      navigate('/home');
+    } catch (err) {
+      console.error('Erro ao salvar perfil:', err);
+      setError('Não foi possível salvar seu perfil. Tente novamente.');
+      setLoading(false);
     }
   };
 
@@ -67,6 +36,7 @@ const CreateProfile = () => {
           <input
             type="text"
             value={nickname}
+            maxLength={24}
             onChange={(e) => setNickname(e.target.value)}
             placeholder="Digite seu nickname"
             className="nickname-input"

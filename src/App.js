@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth, db } from './firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { supabase } from './supabase';
+import { getProfile } from './api';
 
 // Páginas e Componentes
 import LandingPage from './pages/LandingPage';
@@ -10,7 +9,9 @@ import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
-import ClashPage from './pages/ClashPage'; // 1. IMPORTAR A NOVA PÁGINA
+import RiftBackground from './components/RiftBackground';
+import PageGates from './components/PageGates';
+import { AnimatePresence } from 'framer-motion';
 
 // Notificações
 import { ToastContainer } from 'react-toastify';
@@ -21,74 +22,85 @@ const ProtectedRoute = ({ user, children }) => {
   const location = useLocation();
   if (!user) { return <Navigate to="/login" replace />; }
   if (!user.nickname && location.pathname !== '/create-profile') { return <Navigate to="/create-profile" replace />; }
-  if (user.nickname && location.pathname === '/create-profile') { return <Navigate to="/home" replace />; }
   return children;
+};
+
+const gated = (el) => <PageGates>{el}</PageGates>;
+
+// As rotas ficam dentro do AnimatePresence para a página antiga "sair" antes da nova entrar
+const AnimatedRoutes = ({ user, refreshUser }) => {
+  const location = useLocation();
+  // Trocar de um perfil para outro não precisa fechar os portões
+  const pageKey = location.pathname.split('/')[1] || 'home';
+  return (
+    <AnimatePresence mode="wait">
+      <Routes location={location} key={pageKey}>
+        <Route path="/login" element={!user ? gated(<LandingPage />) : <Navigate to="/home" />} />
+        <Route path="/home" element={gated(<HomePage user={user} />)} />
+        <Route
+          path="/create-profile"
+          element={user && !user.nickname ? gated(<CreateProfile user={user} onSaved={refreshUser} />) : <Navigate to="/home" />}
+        />
+        <Route
+          path="/profile/:userId"
+          element={<ProtectedRoute user={user}>{gated(<ProfilePage user={user} onProfileChange={refreshUser} />)}</ProtectedRoute>}
+        />
+        <Route path="/" element={<Navigate to="/home" />} />
+        <Route path="*" element={<Navigate to="/home" />} />
+      </Routes>
+    </AnimatePresence>
+  );
 };
 
 function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        const docRef = doc(db, 'users', firebaseUser.uid);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists() && docSnap.data().nickname) {
-          setUser({ uid: firebaseUser.uid, ...docSnap.data() });
-        } else {
-          setUser({ uid: firebaseUser.uid, email: firebaseUser.email });
-        }
-      } else {
-        setUser(null);
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
+  const loadUser = useCallback(async (session) => {
+    if (!session?.user) {
+      setUser(null);
+      return;
+    }
+    try {
+      const profile = await getProfile(session.user.id);
+      setUser({ ...(profile || {}), uid: session.user.id, email: session.user.email });
+    } catch (err) {
+      console.error('Erro ao carregar perfil:', err);
+      setUser({ uid: session.user.id, email: session.user.email });
+    }
   }, []);
 
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => loadUser(data.session).finally(() => setLoading(false)));
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Evita chamar o Supabase de dentro do callback (recomendação da lib)
+      setTimeout(() => loadUser(session), 0);
+    });
+    return () => subscription.unsubscribe();
+  }, [loadUser]);
+
+  // Permite que páginas avisem que o perfil mudou (ex.: após editar)
+  const refreshUser = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    await loadUser(data.session);
+  }, [loadUser]);
+
   if (loading) {
-    return <div className="loading-screen">A carregar DuoUp...</div>;
+    return <div className="loading-screen">Carregando DuoUp...</div>;
   }
 
   return (
     <Router>
       <div className="app-container">
-        <ToastContainer
-          position="bottom-right"
-          autoClose={4000}
-          hideProgressBar={false}
-          newestOnTop={false}
-          closeOnClick
-          rtl={false}
-          pauseOnFocusLoss
-          draggable
-          pauseOnHover
-          theme="dark"
-        />
-        <Routes>
-          <Route path="/login" element={!user ? <LandingPage /> : <Navigate to="/home" />} />
-          <Route path="/home" element={<HomePage user={user} />} />
-          <Route path="/create-profile" element={user && !user.nickname ? <CreateProfile /> : <Navigate to="/home" />} />
-          <Route 
-            path="/profile/:userId" 
-            element={<ProtectedRoute user={user}><ProfilePage user={user} /></ProtectedRoute>} 
-          />
-          
-          {/* 2. ADICIONAR A NOVA ROTA PARA O CLASH */}
-          <Route 
-            path="/clash" 
-            element={<ProtectedRoute user={user}><ClashPage user={user} /></ProtectedRoute>} 
-          />
-          
-          <Route path="/" element={<Navigate to="/home" />} />
-        </Routes>
-        
-        {user && <SocialBar user={user} />}
+        <ToastContainer position="bottom-right" autoClose={4000} newestOnTop={false} closeOnClick pauseOnFocusLoss draggable pauseOnHover theme="dark" />
+        <RiftBackground />
+        <AnimatedRoutes user={user} refreshUser={refreshUser} />
+
+        {user && user.nickname && <SocialBar user={user} />}
       </div>
     </Router>
   );
 }
 
 export default App;
-
