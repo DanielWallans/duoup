@@ -7,6 +7,7 @@ import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFrien
 import Header from '../components/Header';
 import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
+import RiotLinkPanel from '../components/RiotLinkPanel';
 import '../styles/ProfilePage.css';
 
 const POSITIVE = ['bomCompanheiro', 'estrategico', 'jogouMuito'];
@@ -61,6 +62,12 @@ const ProfilePage = ({ user, onProfileChange }) => {
   useEffect(() => {
     setFeaturedChampion(profileData?.topChampions?.[0] || null);
   }, [profileData]);
+
+  // depois de vincular/sincronizar com a Riot: recarrega o perfil e avisa o app (header usa o ícone)
+  const reloadProfile = async () => {
+    setProfileData(await getProfile(userId));
+    onProfileChange?.();
+  };
 
   const handleProfileUpdate = async (updatedData) => {
     if (!isOwner) return;
@@ -118,11 +125,13 @@ const ProfilePage = ({ user, onProfileChange }) => {
   const reputation = totalFeedback ? Math.round((positiveFeedback / totalFeedback) * 100) : 0;
   const maxFeedback = Math.max(1, ...FEEDBACK_ROWS.map((r) => feedback[r.id] || 0));
   const roles = [profileData.roles?.primary, profileData.roles?.secondary].filter(Boolean);
+  const riot = profileData.riot;
+  const form = riot?.recentForm;
 
   return (
     <div className="profile-page">
       <Header user={user} />
-      {isOwner && (<EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} />)}
+      {isOwner && (<EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} riotLinked={!!profileData.riot} />)}
       {!isOwner && (<FeedbackModal isOpen={isFeedbackModalOpen} onRequestClose={() => setIsFeedbackModalOpen(false)} onFeedbackSubmit={handleFeedbackSubmit} targetUserName={profileData.nickname} />)}
 
       {/* banner: a splash troca conforme o campeão em destaque */}
@@ -145,12 +154,27 @@ const ProfilePage = ({ user, onProfileChange }) => {
             <img src={profileData.avatarImageUrl || DEFAULT_AVATAR} alt="" />
           </motion.div>
           <motion.div className="pf-id-text" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.6 }}>
-            <h1 className="pf-name">{profileData.nickname}</h1>
+            <h1 className="pf-name">
+              {profileData.nickname}
+              {riot && <span className="pf-riot-tag">{riot.gameName}#{riot.tagLine}</span>}
+            </h1>
             <div className="pf-elos">
               <span className="pf-elo"><small>Solo/Duo</small>{profileData.eloSoloQ || 'Sem elo'}</span>
               <span className="pf-elo"><small>Flex</small>{profileData.eloFlex || 'Sem elo'}</span>
               {roles.length > 0 && <span className="pf-elo pf-elo-role"><small>Rotas</small>{roles.join(' e ')}</span>}
             </div>
+            {form?.results?.length > 0 && (
+              <div className="pf-form" aria-label="Últimas partidas ranqueadas">
+                <div className="pf-form-pips">
+                  {form.results.map((r, i) => (<span key={i} className={r} title={r === 'W' ? 'Vitória' : 'Derrota'}>{r === 'W' ? 'V' : 'D'}</span>))}
+                </div>
+                {form.streak >= 2 && (
+                  <span className={`pf-streak ${form.streakType}`}>
+                    {form.streak} {form.streakType === 'W' ? 'vitórias seguidas' : 'derrotas seguidas'}
+                  </span>
+                )}
+              </div>
+            )}
           </motion.div>
           <div className="pf-actions">
             {isOwner ? (
@@ -200,6 +224,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
         </section>
 
         <aside className="pf-side">
+          {isOwner && <RiotLinkPanel user={user} riot={riot} onChanged={reloadProfile} />}
           <section className="pf-card">
             <h2 className="pf-h2">Sobre</h2>
             <p className={profileData.bio ? 'pf-bio' : 'pf-muted'}>

@@ -134,3 +134,4 @@
 }
 .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-bottom-color: var(--arcane); box-shadow: none; border-color: rgba(79, 214, 227, 0.4); }
 .edit-profile-modal button { border-radius: 0 !important; }
+.riot-note { padding: 0.7rem 0.9rem; font-size: 0.9rem; color: var(--mist); background: rgba(79, 214, 227, 0.08); border-left: 3px solid var(--arcane); }

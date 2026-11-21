@@ -14,3 +14,7 @@ grant select on public.duo_matches to authenticated;
 
 grant execute on function public.feedback_counts(uuid) to anon, authenticated;
 grant execute on function public.are_friends(uuid, uuid) to authenticated;
+
+-- backend (Edge Functions com service_role)
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
