@@ -19,7 +19,10 @@ const Header = ({ user }) => {
   };
 
   const links = [{ to: '/home', label: 'Taverna' }];
-  if (user) links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });
+  if (user) {
+    links.push({ to: '/fila', label: 'Fila de duo' });
+    links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });
+  }
 
   return (
     <header className="hx-header">

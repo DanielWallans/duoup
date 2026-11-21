@@ -36,7 +36,7 @@ function makeGlowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const NexusScene = ({ onPhase }) => {
+const NexusScene = ({ onPhase, centered = false }) => {
   const mountRef = useRef(null);
   const phaseCb = useRef(onPhase);
   phaseCb.current = onPhase;
@@ -203,8 +203,14 @@ const NexusScene = ({ onPhase }) => {
       // telas largas: Nexus no meio, entre o texto e o formulário.
       // telas estreitas: o layout empilha e o Nexus sobe para o topo.
       const narrow = w < 1100;
-      camera.position.z = narrow ? (w / h < 1 ? 17 : 14) : 15;
-      nexus.position.set(narrow ? 0 : 3.4, narrow ? (w / h < 1 ? 4.2 : 2.6) : 0.5, 0);
+      if (centered) {
+        // dentro de um quadro (ex.: tela da fila): Nexus no meio, enquadrado pela proporção
+        camera.position.z = w / h < 1 ? 19 : 15;
+        nexus.position.set(0, 1.9, 0); // um pouco acima do centro, para o cronômetro caber embaixo
+      } else {
+        camera.position.z = narrow ? (w / h < 1 ? 17 : 14) : 15;
+        nexus.position.set(narrow ? 0 : 3.4, narrow ? (w / h < 1 ? 4.2 : 2.6) : 0.5, 0);
+      }
       camera.updateProjectionMatrix();
       // sem loop de animação (movimento reduzido), redesenha o quadro parado
       if (reduce && typeof drawStill === 'function') drawStill();
@@ -314,7 +320,7 @@ const NexusScene = ({ onPhase }) => {
       renderer.dispose();
       mount.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [centered]);
 
   return <div ref={mountRef} className="nexus-scene" aria-hidden="true" />;
 };

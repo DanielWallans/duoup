@@ -7,6 +7,7 @@ import { getProfile } from './api';
 import LandingPage from './pages/LandingPage';
 import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
+import QueuePage from './pages/QueuePage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
 import RiftBackground from './components/RiftBackground';
@@ -45,6 +46,7 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
           path="/profile/:userId"
           element={<ProtectedRoute user={user}>{gated(<ProfilePage user={user} onProfileChange={refreshUser} />)}</ProtectedRoute>}
         />
+        <Route path="/fila" element={<ProtectedRoute user={user}>{gated(<QueuePage user={user} />)}</ProtectedRoute>} />
         <Route path="/" element={<Navigate to="/home" />} />
         <Route path="*" element={<Navigate to="/home" />} />
       </Routes>
