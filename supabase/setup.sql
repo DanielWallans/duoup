@@ -15,6 +15,7 @@
 --   4. Fundo do perfil, honra e Clash
 --   5. Fila de duo (matchmaking)
 --   6. Feed da Taverna (posts, curtidas, comentários e prints)
+--   7. Avaliação depois do duo
 -- #####################################################################
 
 
@@ -811,3 +812,78 @@ create policy "post-images: apagar da minha pasta" on storage.objects for delete
 drop policy if exists "post-images: leitura pública" on storage.objects;
 create policy "post-images: leitura pública" on storage.objects for select
   using (bucket_id = 'post-images');
+
+
+-- #####################################################################
+-- 7. Avaliação depois do duo
+--
+-- 15 minutos depois de um duo formado, cada jogador recebe um card
+-- "Como foi jogar com Fulano?". A resposta vira feedback no perfil
+-- (profile_feedback, uma avaliação por par) e conta na reputação.
+-- "Não chegamos a jogar" só fecha o pedido, sem avaliar.
+-- #####################################################################
+
+create table if not exists public.match_reviews (
+  match_id    bigint not null references public.duo_matches (id) on delete cascade,
+  reviewer_id uuid   not null references public.profiles (id) on delete cascade,
+  played      boolean not null default true,
+  type        text check (type in ('bomCompanheiro','estrategico','jogouMuito','toxico','afk')),
+  created_at  timestamptz not null default now(),
+  primary key (match_id, reviewer_id)
+);
+
+alter table public.match_reviews enable row level security;
+
+drop policy if exists "match reviews: ver as minhas" on public.match_reviews;
+create policy "match reviews: ver as minhas" on public.match_reviews
+  for select using (auth.uid() = reviewer_id);
+
+grant select on public.match_reviews to authenticated;
+grant all on public.match_reviews to service_role;
+
+-- duos formados que ainda espero avaliar (de 15 min a 7 dias atrás)
+create or replace function public.pending_duo_reviews()
+returns table (match_id bigint, partner_id uuid, queue_type text, matched_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select m.id,
+         case when m.player_a = auth.uid() then m.player_b else m.player_a end,
+         m.queue_type,
+         m.created_at
+  from duo_matches m
+  where m.status = 'accepted'
+    and auth.uid() in (m.player_a, m.player_b)
+    and m.created_at < now() - interval '15 minutes'
+    and m.created_at > now() - interval '7 days'
+    and not exists (select 1 from match_reviews r where r.match_id = m.id and r.reviewer_id = auth.uid())
+  order by m.created_at desc
+  limit 3;
+$$;
+
+-- registra a avaliação de um duo
+create or replace function public.review_duo(p_match bigint, p_played boolean, p_type text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  m   duo_matches%rowtype;
+  partner uuid;
+begin
+  select * into m from duo_matches where id = p_match;
+  if not found or m.status <> 'accepted' or uid not in (m.player_a, m.player_b) then
+    raise exception 'Duo não encontrado.';
+  end if;
+  if p_played and p_type is null then raise exception 'Escolha uma avaliação.'; end if;
+  partner := case when uid = m.player_a then m.player_b else m.player_a end;
+
+  insert into match_reviews (match_id, reviewer_id, played, type)
+  values (p_match, uid, p_played, case when p_played then p_type end)
+  on conflict (match_id, reviewer_id) do update set played = excluded.played, type = excluded.type, created_at = now();
+
+  if p_played then
+    insert into profile_feedback (from_id, to_id, type)
+    values (uid, partner, p_type)
+    on conflict (from_id, to_id) do update set type = excluded.type, created_at = now();
+  end if;
+end $$;
+
+grant execute on function public.pending_duo_reviews() to authenticated;
+grant execute on function public.review_duo(bigint, boolean, text) to authenticated;
