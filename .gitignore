@@ -9,3 +9,7 @@ dist/
 # Nunca versionar credenciais
 *serviceAccount*.json
 supabase/.temp/
+.vercel
+
+.vercel
+.env*
