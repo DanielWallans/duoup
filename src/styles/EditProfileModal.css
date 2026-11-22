@@ -141,3 +141,27 @@
 .declared-hint { font-size: 0.85rem; color: var(--mist-dim); }
 .declared-row { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 600px) { .declared-row { grid-template-columns: 1fr; } }
+
+.danger-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(226, 85, 99, 0.35);
+  background: rgba(226, 85, 99, 0.06);
+}
+.danger-zone p { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--mist-dim); }
+.danger-zone strong { color: #ffb0b8; font-size: 0.95rem; }
+.danger-button {
+  flex-shrink: 0;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid rgba(226, 85, 99, 0.7);
+  background: transparent;
+  color: #ffb0b8;
+  cursor: pointer;
+  font-weight: 600;
+}
+.danger-button:hover { background: rgba(226, 85, 99, 0.18); }
+@media (max-width: 600px) { .danger-zone { flex-direction: column; align-items: flex-start; } }

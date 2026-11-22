@@ -8,6 +8,7 @@ import LandingPage from './pages/LandingPage';
 import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
 import QueuePage from './pages/QueuePage';
+import LegalPage from './pages/LegalPage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
 import DuoReviewPrompt from './components/DuoReviewPrompt';
@@ -48,6 +49,8 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
           element={<ProtectedRoute user={user}>{gated(<ProfilePage user={user} onProfileChange={refreshUser} />)}</ProtectedRoute>}
         />
         <Route path="/fila" element={<ProtectedRoute user={user}>{gated(<QueuePage user={user} />)}</ProtectedRoute>} />
+        <Route path="/privacidade" element={gated(<LegalPage user={user} doc="privacidade" />)} />
+        <Route path="/termos" element={gated(<LegalPage user={user} doc="termos" />)} />
         <Route path="/" element={<Navigate to="/home" />} />
         <Route path="*" element={<Navigate to="/home" />} />
       </Routes>

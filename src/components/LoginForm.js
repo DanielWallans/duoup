@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../supabase';
 import '../styles/LoginForm.css';
@@ -116,6 +116,11 @@ const LoginForm = () => {
         <motion.button type="submit" className="hx-button lf-submit" disabled={loading} layout>
           {loading ? 'Conectando...' : (modoRegistro ? 'Criar conta' : 'Entrar')}
         </motion.button>
+        {modoRegistro && (
+          <p className="lf-consent">
+            Ao criar a conta, você concorda com os <Link to="/termos">Termos de Uso</Link> e a <Link to="/privacidade">Política de Privacidade</Link>.
+          </p>
+        )}
       </form>
     </div>
   );

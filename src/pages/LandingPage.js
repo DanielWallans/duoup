@@ -1,8 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react';
 import gsap from 'gsap';
+import { Link } from 'react-router-dom';
 import LoginForm from '../components/LoginForm';
 import Logo from '../components/Logo';
 import '../styles/LandingPage.css';
+import '../styles/LegalPage.css';
 
 // A cena 3D é carregada à parte para não atrasar o primeiro desenho da página
 const NexusScene = lazy(() => import('../components/NexusScene'));
@@ -113,6 +115,10 @@ const LandingPage = () => {
       <footer className="landing-legal">
         DuoUp não é endossado pela Riot Games e não reflete as opiniões da Riot Games ou de qualquer pessoa
         oficialmente envolvida na produção ou gerenciamento de League of Legends.
+        <span className="legal-links">
+          <Link to="/privacidade">Política de Privacidade</Link>
+          <Link to="/termos">Termos de Uso</Link>
+        </span>
       </footer>
     </div>
   );

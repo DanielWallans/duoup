@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import Modal from 'react-modal';
 import IconSelectorModal from './IconSelectorModal'; // O seletor de ícones que criamos
-import { DEFAULT_AVATAR } from '../api';
+import { toast } from 'react-toastify';
+import { DEFAULT_AVATAR, riotAction } from '../api';
+import { supabase } from '../supabase';
 import '../styles/EditProfileModal.css';
 
 Modal.setAppElement('#root');
@@ -9,6 +11,22 @@ Modal.setAppElement('#root');
 const allRoles = ["Top", "Jungle", "Mid", "ADC", "Support"];
 
 const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked = false }) => {
+  const [deleting, setDeleting] = useState(false);
+
+  // Exclusão definitiva: pede para digitar EXCLUIR antes de chamar o servidor
+  const deleteAccount = async () => {
+    const typed = window.prompt('Isso apaga sua conta e todos os seus dados, sem volta.\nPara confirmar, digite EXCLUIR:');
+    if (typed?.trim().toUpperCase() !== 'EXCLUIR') return;
+    setDeleting(true);
+    try {
+      await riotAction('delete_account');
+      await supabase.auth.signOut();
+      window.location.assign('/login');
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível excluir a conta.');
+      setDeleting(false);
+    }
+  };
   // Estados para cada campo do formulário
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
@@ -200,6 +218,16 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
           <div className="modal-actions">
             <button type="button" onClick={onRequestClose} className="button-secondary">Cancelar</button>
             <button type="submit" className="button-primary">Salvar Alterações</button>
+          </div>
+
+          <div className="danger-zone">
+            <p>
+              <strong>Excluir minha conta</strong>
+              Apaga para sempre seu perfil, posts, prints, mensagens, avaliações, amizades e o vínculo com a Riot.
+            </p>
+            <button type="button" className="danger-button" onClick={deleteAccount} disabled={deleting}>
+              {deleting ? 'Excluindo' : 'Excluir minha conta'}
+            </button>
           </div>
         </form>
       </Modal>

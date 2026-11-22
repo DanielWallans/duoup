@@ -6,6 +6,7 @@
 //   verify                        -> confere o ícone; se bater, vincula a conta ao perfil e sincroniza
 //   sync                          -> atualiza elo, maestrias e últimas partidas
 //   unlink                        -> desvincula a conta
+//   delete_account                -> exclui a conta do DuoUp e todos os dados dela
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -223,6 +224,17 @@ Deno.serve(async (req) => {
       }).eq('id', userId);
       if (error) throw error;
       return json({ unlinked: true });
+    }
+
+    // Exclui a conta do DuoUp: prints no Storage + login. O resto (perfil, posts, mensagens,
+    // fila, avaliações, amizades) é apagado em cascata pelo banco.
+    if (action === 'delete_account') {
+      const bucket = admin.storage.from('post-images');
+      const { data: files } = await bucket.list(userId, { limit: 1000 });
+      if (files?.length) await bucket.remove(files.map((f) => `${userId}/${f.name}`));
+      const { error } = await admin.auth.admin.deleteUser(userId);
+      if (error) throw error;
+      return json({ deleted: true });
     }
 
     throw new HttpError(400, 'Ação desconhecida.');
