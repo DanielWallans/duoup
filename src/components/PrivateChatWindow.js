@@ -1,40 +1,40 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FaTimes, FaMinus, FaPaperPlane } from 'react-icons/fa';
+import { toast } from 'react-toastify';
+import { supabase } from '../supabase';
+import { getPrivateMessages, sendPrivateMessage, DEFAULT_AVATAR } from '../api';
 import '../styles/PrivateChatWindow.css';
 
-import { db } from '../firebase';
-import { collection, query, onSnapshot, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
-
 const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
-  // 1. Todos os Hooks são chamados no topo, incondicionalmente.
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef(null);
+  const myId = currentUser?.uid;
+  const friendId = friend?.uid;
 
-  // 2. Usamos 'useMemo' para calcular o chatId de forma segura.
-  //    Ele só será recalculado se 'currentUser' ou 'friend' mudarem.
-  const chatId = useMemo(() => {
-    if (!currentUser || !friend) return null;
-    return [currentUser.uid, friend.uid].sort().join('_');
-  }, [currentUser, friend]);
+  const load = useCallback(async () => {
+    if (!myId || !friendId) return;
+    try {
+      setMessages(await getPrivateMessages(myId, friendId));
+    } catch (error) {
+      console.error('Erro ao carregar conversa:', error);
+    }
+  }, [myId, friendId]);
 
-  // 3. O useEffect agora depende do 'chatId' e tem uma guarda interna.
   useEffect(() => {
-    if (!chatId) return; // Não faz nada se o chatId ainda não estiver pronto.
-
-    const messagesRef = collection(db, 'chats', chatId, 'messages');
-    const q = query(messagesRef, orderBy('timestamp', 'asc'));
-
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const msgs = [];
-      querySnapshot.forEach(doc => {
-        msgs.push({ id: doc.id, ...doc.data() });
-      });
-      setMessages(msgs);
-    });
-
-    return () => unsubscribe();
-  }, [chatId]);
+    if (!myId || !friendId) return;
+    load();
+    // O RLS garante que só chegam mensagens em que sou remetente ou destinatário
+    const channel = supabase
+      .channel(`dm-${[myId, friendId].sort().join('-')}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, (payload) => {
+        const m = payload.new;
+        const isThisChat = (m.sender_id === myId && m.recipient_id === friendId) || (m.sender_id === friendId && m.recipient_id === myId);
+        if (isThisChat) setMessages(prev => (prev.some(p => p.id === m.id) ? prev : [...prev, m]));
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [load, myId, friendId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -42,19 +42,17 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (newMessage.trim() === '' || !chatId) return;
-    const messagesRef = collection(db, 'chats', chatId, 'messages');
-    await addDoc(messagesRef, {
-      text: newMessage,
-      senderId: currentUser.uid,
-      timestamp: serverTimestamp()
-    });
-    setNewMessage('');
+    if (newMessage.trim() === '') return;
+    try {
+      await sendPrivateMessage(myId, friendId, newMessage);
+      setNewMessage('');
+    } catch (error) {
+      console.error('Erro ao enviar mensagem privada:', error);
+      toast.error('Só é possível conversar com amigos.');
+    }
   };
 
-  // 4. A verificação final acontece aqui, antes de renderizar o JSX principal.
   if (!currentUser || !friend) {
-    // Retorna uma janela de "carregando" para manter o layout consistente.
     return <div className="private-chat-window loading"></div>;
   }
 
@@ -62,8 +60,7 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
     <div className="private-chat-window">
       <div className="chat-window-header">
         <div className="friend-info-header">
-          {/* O avatar do amigo agora é exibido corretamente */}
-          <img src={friend.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={friend.nickname} />
+          <img src={friend.avatarImageUrl || DEFAULT_AVATAR} alt={friend.nickname} />
           <span>{friend.nickname}</span>
         </div>
         <div className="chat-window-actions">
@@ -73,21 +70,14 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
       </div>
       <div className="chat-window-messages">
         {messages.map(msg => (
-          <p key={msg.id} className={`message ${msg.senderId === currentUser.uid ? 'sent' : 'received'}`}>
+          <p key={msg.id} className={`message ${msg.sender_id === myId ? 'sent' : 'received'}`}>
             {msg.text}
           </p>
         ))}
         <div ref={messagesEndRef} />
       </div>
-      {/* O formulário agora tem um botão de envio visível */}
       <form className="chat-window-form" onSubmit={handleSendMessage}>
-        <input 
-          type="text" 
-          className="chat-window-input" 
-          placeholder="Digite uma mensagem..."
-          value={newMessage}
-          onChange={(e) => setNewMessage(e.target.value)}
-        />
+        <input type="text" className="chat-window-input" placeholder="Digite uma mensagem..." maxLength={1000} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
         <button type="submit" className="chat-window-send-button">
           <FaPaperPlane />
         </button>
@@ -97,4 +87,3 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
 };
 
 export default PrivateChatWindow;
-

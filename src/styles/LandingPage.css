@@ -1,91 +1,177 @@
-/* Reset e configurações globais */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: 'Segoe UI', 'Roboto', 'Arial', sans-serif;
-  overflow-x: hidden;
-}
-
-/* Página inicial - Container principal */
-.pagina-inicial {
+.landing {
+  position: relative;
   min-height: 100vh;
-  background: #0a1428;
-  background-image: url('https://images.contentstack.io/v3/assets/blt731acb42bb3d1659/blt570145160dd39dca/5db05fa8347d1c6baa57be25/RiotX_Arcane_Animated_HP_Header_Desktop.jpg');
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 5vw, 4.5rem);
+  overflow: hidden;
+  perspective: 1200px;
 }
 
-/* Overlay escuro para legibilidade */
-.overlay-escuro {
+/* cena 3D ocupa a tela toda, atrás de tudo */
+.nexus-scene { position: absolute; inset: 0; z-index: 0; }
+.nexus-scene canvas { display: block; }
+
+/* escurece só o lado do texto, o Nexus fica livre à direita */
+.landing-scrim {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    135deg,
-    rgba(10, 20, 40, 0.92) 0%,
-    rgba(10, 20, 40, 0.85) 50%,
-    rgba(15, 25, 45, 0.9) 100%
-  );
+  inset: 0;
   z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(7, 13, 24, 0.94) 0%, rgba(7, 13, 24, 0.8) 30%, rgba(7, 13, 24, 0.2) 50%, transparent 60%),
+    linear-gradient(0deg, rgba(7, 13, 24, 0.8), transparent 20%);
 }
 
-/* Conteúdo principal */
-.conteudo-principal {
-  position: relative;
-  z-index: 2;
-  max-width: 1200px;
+.landing-top, .landing-grid, .landing-legal { position: relative; z-index: 2; }
+.landing-top .logo-word { font-size: 1.75rem; }
+
+.landing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+  grid-template-areas: 'pitch stage';
+  align-items: center;
+  gap: 2rem;
+  max-width: 1440px;
   width: 100%;
-  padding: 40px 20px;
+  margin: 0 auto;
+  padding: 2rem 0;
+}
+
+.landing-pitch { grid-area: pitch; }
+
+.landing-title {
+  font-size: clamp(2.5rem, 4.2vw, 4.2rem);
+  line-height: 1.04;
+  color: #fff8e6;
+  text-shadow: 0 6px 40px rgba(7, 13, 24, 0.9);
+}
+.hl-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.08em;
+  margin-right: 0.24em;
+  perspective: 600px;
+}
+.hl-word {
+  display: inline-block;
+  background: linear-gradient(180deg, #fff8e6 15%, var(--gold) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.landing-lede {
+  margin-top: 1.2rem;
+  max-width: 44ch;
+  font-size: 1.05rem;
+  color: var(--mist);
+  opacity: 0.85;
+}
+
+/* ---------- login direto na página, sem card ---------- */
+.landing-form {
+  margin-top: 2.2rem;
+  max-width: 420px;
+}
+.landing-form .lf-tabs { grid-template-columns: auto auto; justify-content: start; gap: 2rem; border-bottom-color: rgba(212, 175, 106, 0.18); }
+.landing-form .lf-tab { padding-left: 0; padding-right: 0; text-align: left; }
+.landing-form .lf-tab-mark { left: 0; right: 0; }
+.landing-form .lf-input {
+  background: rgba(7, 13, 24, 0.35);
+  border: 0;
+  border-bottom: 1px solid rgba(212, 175, 106, 0.35);
+  padding-left: 0.2rem;
+  backdrop-filter: blur(4px);
+}
+.landing-form .lf-input:focus { background: rgba(79, 214, 227, 0.06); border-bottom-color: var(--arcane); box-shadow: 0 1px 0 var(--arcane); }
+
+/* ---------- selo da fila e diferenciais, embaixo do Nexus ---------- */
+.landing-stage {
+  grid-area: stage;
+  align-self: end;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 40px;
+  gap: 1.2rem;
+  padding-bottom: 0.5rem;
 }
 
-/* Seção do título */
-.secao-titulo {
+.landing-facts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.6rem;
+}
+.landing-facts li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--mist-dim);
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+.landing-facts li::before {
+  content: '';
+  width: 9px;
+  height: 10px;
+  flex-shrink: 0;
+  background: var(--arcane);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  box-shadow: 0 0 10px var(--arcane);
+}
+
+.queue-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 1.3rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--mist);
+  background: rgba(11, 20, 36, 0.75);
+  border: 1px solid rgba(79, 214, 227, 0.4);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  transition: border-color 0.3s ease, color 0.3s ease;
+}
+.queue-status-timer { font-family: var(--font-ui); color: var(--arcane); margin-left: 0.3rem; font-variant-numeric: tabular-nums; }
+.queue-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--arcane);
+  box-shadow: 0 0 10px var(--arcane);
+  animation: qs-blink 1s ease-in-out infinite;
+}
+.queue-status.is-found { color: var(--gold-bright); border-color: var(--gold); }
+.queue-status.is-found .queue-status-dot { background: var(--gold-bright); box-shadow: 0 0 14px var(--gold); animation: none; }
+@keyframes qs-blink { 50% { opacity: 0.25; } }
+
+.landing-legal {
+  max-width: 72ch;
+  margin: 1rem auto 0;
   text-align: center;
-  max-width: 800px;
+  font-size: 0.72rem;
+  color: rgba(140, 151, 170, 0.6);
 }
 
-.titulo-principal {
-  font-size: 4rem;
-  font-weight: 900;
-  color: #ffffff;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  margin-bottom: 20px;
-  text-shadow: 0 0 20px rgba(200, 170, 110, 0.5),
-               0 0 40px rgba(200, 170, 110, 0.3);
-  line-height: 1.2;
+/* ---------- telas menores: Nexus no topo, conteúdo embaixo ---------- */
+@media (max-width: 1100px) {
+  .landing-grid {
+    grid-template-columns: minmax(0, 560px);
+    grid-template-areas: 'stage' 'pitch';
+    justify-content: center;
+  }
+  .landing-stage { min-height: 46vh; justify-content: flex-end; }
+  .landing-scrim { background: linear-gradient(180deg, transparent 0%, rgba(7, 13, 24, 0.5) 38%, rgba(7, 13, 24, 0.94) 58%); }
 }
 
-.destaque-hextech {
-  color: #c8aa6e;
-  background: linear-gradient(135deg, #c8aa6e 0%, #f0e6d2 50%, #c8aa6e 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  position: relative;
-  display: inline-block;
+@media (max-width: 760px) {
+  .landing-stage { min-height: 300px; }
+  .landing-facts { flex-direction: column; align-items: flex-start; }
 }
 
-.subtitulo {
-  font-size: 1.25rem;
-  color: #a09b8c;
-  line-height: 1.6;
-  max-width: 600px;
-  margin: 0 auto;
-}
-/* Observação: estilos do formulário foram movidos para src/styles/LoginForm.css */
+.landing-facts li { text-shadow: 0 0 12px rgba(7, 13, 24, 1), 0 0 4px rgba(7, 13, 24, 1); }

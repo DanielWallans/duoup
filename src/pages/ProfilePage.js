@@ -1,239 +1,310 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-// import { doc, getDoc, updateDoc, increment, onSnapshot } from 'firebase/firestore'; // Removido
-import { auth } from '../firebase'; // Mantido para obter o UID do usuário atual
 import { toast } from 'react-toastify';
-
+import { motion, AnimatePresence } from 'framer-motion';
+import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaCommentDots } from 'react-icons/fa';
+import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFriendRequest, DEFAULT_AVATAR } from '../api';
 import Header from '../components/Header';
 import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
-
-import { motion, AnimatePresence } from 'framer-motion';
-import { FaCrown, FaUserFriends, FaBrain, FaHeart, FaExclamationTriangle, FaEdit, FaUserPlus, FaCommentDots, FaFistRaised, FaRunning } from 'react-icons/fa';
+import RiotLinkPanel from '../components/RiotLinkPanel';
+import BannerPicker from '../components/BannerPicker';
+import { skinSplashUrl } from '../api';
+import { FaImage } from 'react-icons/fa';
 import '../styles/ProfilePage.css';
 
-const ProfilePage = ({ user }) => {
+const POSITIVE = ['bomCompanheiro', 'estrategico', 'jogouMuito'];
+const EASE = [0.7, 0, 0.2, 1];
+const RING = 2 * Math.PI * 52;
+
+const FEEDBACK_ROWS = [
+  { id: 'bomCompanheiro', label: 'Bom companheiro', icon: <FaHeart />, good: true },
+  { id: 'estrategico', label: 'Estratégico', icon: <FaBrain />, good: true },
+  { id: 'jogouMuito', label: 'Jogou muito', icon: <FaFistRaised />, good: true },
+  { id: 'toxico', label: 'Tóxico', icon: <FaExclamationTriangle />, good: false },
+  { id: 'afk', label: 'AFK ou quitou', icon: <FaRunning />, good: false },
+];
+
+// arte vertical (tela de carregamento) a partir da splash salva no perfil
+const loadingArt = (c) => (c.splashUrl || '').replace('/splash/', '/loading/');
+
+const ProfilePage = ({ user, onProfileChange }) => {
   const { userId } = useParams();
   const [profileData, setProfileData] = useState(null);
+  const [feedback, setFeedback] = useState({});
   const [loading, setLoading] = useState(true);
   const [featuredChampion, setFeaturedChampion] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [isBannerOpen, setIsBannerOpen] = useState(false);
   const isOwner = user && user.uid === userId;
 
-  // Efeito para buscar os dados do perfil do backend
   useEffect(() => {
     if (!userId) return;
-    
+    let cancelled = false;
     const fetchProfile = async () => {
       setLoading(true);
       try {
-        const response = await fetch(`http://localhost:4000/api/users/profile/${userId}`);
-        const data = await response.json();
-        if (response.ok && data.success) {
-          setProfileData(data.profile);
-        } else {
-          setProfileData(null);
-          toast.error(data.error || 'Perfil não encontrado.');
-        }
+        const [profile, counts] = await Promise.all([getProfile(userId), getFeedbackCounts(userId)]);
+        if (cancelled) return;
+        setProfileData(profile);
+        setFeedback(counts);
       } catch (error) {
-        console.error("Erro ao buscar perfil:", error);
-        setProfileData(null);
-        toast.error('Não foi possível carregar o perfil.');
+        console.error('Erro ao buscar perfil:', error);
+        if (!cancelled) {
+          setProfileData(null);
+          toast.error('Não foi possível carregar o perfil.');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-
     fetchProfile();
-    // Como não temos mais onSnapshot, a dependência do `userId` é suficiente.
-    // Se precisarmos de atualizações em tempo real, teríamos que implementar WebSockets.
+    return () => { cancelled = true; };
   }, [userId]);
-  
+
   useEffect(() => {
-    if (profileData?.topChampions?.length > 0) { setFeaturedChampion(profileData.topChampions[0]); } 
-    else { setFeaturedChampion(null); }
+    setFeaturedChampion(profileData?.topChampions?.[0] || null);
   }, [profileData]);
+
+  // depois de vincular/sincronizar com a Riot: recarrega o perfil e avisa o app (header usa o ícone)
+  const reloadProfile = async () => {
+    setProfileData(await getProfile(userId));
+    onProfileChange?.();
+  };
 
   const handleProfileUpdate = async (updatedData) => {
     if (!isOwner) return;
     try {
-      const response = await fetch('http://localhost:4000/api/users/profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid: userId, profileData: updatedData }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Falha ao atualizar o perfil.');
-      }
-      // Atualiza o estado local com os novos dados para refletir a mudança imediatamente
-      setProfileData(prevData => ({ ...prevData, ...updatedData }));
+      await updateMyProfile(userId, updatedData);
+      setProfileData(prev => ({ ...prev, ...updatedData }));
       setIsEditModalOpen(false);
-      toast.success('Perfil atualizado com sucesso!');
-    } catch (err) { 
-      console.error("Erro ao atualizar o perfil:", err); 
-      toast.error('Não foi possível atualizar o perfil.');
+      onProfileChange?.();
+      toast.success('Perfil salvo.');
+    } catch (err) {
+      console.error('Erro ao atualizar o perfil:', err);
+      toast.error('Não foi possível salvar o perfil. Tente de novo.');
+    }
+  };
+
+  const handleBannerSave = async (bannerSkin) => {
+    try {
+      await updateMyProfile(userId, { bannerSkin });
+      setProfileData(prev => ({ ...prev, bannerSkin }));
+      toast.success(bannerSkin ? 'Fundo do perfil atualizado.' : 'Fundo removido.');
+    } catch (err) {
+      console.error('Erro ao salvar fundo:', err);
+      toast.error('Não foi possível salvar o fundo.');
+      throw err;
     }
   };
 
   const handleFeedbackSubmit = async (feedbackType) => {
-    if (isOwner || !user) {
-      toast.error("Você não pode avaliar o seu próprio perfil.");
-      return;
-    }
+    if (isOwner || !user) return;
     try {
-      const response = await fetch('http://localhost:4000/api/users/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetUid: userId, feedbackType }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Falha ao enviar feedback.');
-      }
-      // Opcional: Atualizar a contagem de feedback no estado local para refletir a mudança
-      setProfileData(prev => ({
-        ...prev,
-        feedback: {
-          ...prev.feedback,
-          [feedbackType]: (prev.feedback[feedbackType] || 0) + 1
-        }
-      }));
-      toast.success("Obrigado pelo seu feedback!");
+      await sendFeedback(user.uid, userId, feedbackType);
+      setFeedback(await getFeedbackCounts(userId));
+      toast.success('Avaliação enviada.');
     } catch (error) {
-      console.error("Erro ao enviar feedback:", error);
-      toast.error("Não foi possível enviar o seu feedback.");
+      console.error('Erro ao enviar feedback:', error);
+      toast.error('Não foi possível enviar a avaliação.');
     }
   };
 
-  // Função que chama o backend (já estava correta)
   const handleAddFriend = async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      return toast.error("Você precisa de estar logado para adicionar amigos.");
-    }
-    if (!userId || currentUser.uid === userId) return;
-
+    if (!user) return toast.error('Entre na sua conta para adicionar amigos.');
+    if (!userId || user.uid === userId) return;
     try {
-      const response = await fetch('http://localhost:4000/api/friends/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          currentUserUid: currentUser.uid,
-          targetUserId: userId,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) { throw new Error(data.error || 'Ocorreu um erro no servidor.'); }
-      toast.success(data.message);
+      await sendFriendRequest(user.uid, userId);
+      toast.success('Pedido de amizade enviado.');
     } catch (error) {
-      console.error("Erro ao adicionar amigo (frontend):", error);
-      toast.error(error.message);
+      console.error('Erro ao adicionar amigo:', error);
+      toast.error(error.message || 'Não foi possível enviar o pedido.');
     }
   };
 
-  if (loading) { return <div className="loading-screen">A carregar perfil...</div>; }
-  if (!profileData) { return <div className="error-screen">Perfil não encontrado.</div>; }
+  if (loading || !profileData) {
+    return (
+      <div className="profile-page">
+        <Header user={user} />
+        <div className="pf-loading">
+          {loading ? (<><span className="pf-loading-hex" />Carregando perfil</>) : 'Este invocador não existe ou saiu do Rift.'}
+        </div>
+      </div>
+    );
+  }
 
-  const hasChampions = profileData.topChampions && profileData.topChampions.length > 0;
-  const mainChampionSplash = hasChampions && featuredChampion ? featuredChampion.splashUrl : '';
-  const reputationPercentage = 0;
+  const champions = profileData.topChampions || [];
+  // fundo escolhido pelo jogador tem prioridade; senão, a splash do campeão em destaque
+  const bannerSplash = profileData.bannerSkin
+    ? skinSplashUrl(profileData.bannerSkin.championId, profileData.bannerSkin.num)
+    : featuredChampion?.splashUrl || '';
+  const CLASH_TIERS = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
+  const totalFeedback = Object.values(feedback).reduce((a, b) => a + b, 0);
+  const positiveFeedback = POSITIVE.reduce((a, k) => a + (feedback[k] || 0), 0);
+  const reputation = totalFeedback ? Math.round((positiveFeedback / totalFeedback) * 100) : 0;
+  const maxFeedback = Math.max(1, ...FEEDBACK_ROWS.map((r) => feedback[r.id] || 0));
+  const roles = [profileData.roles?.primary, profileData.roles?.secondary].filter(Boolean);
+  const riot = profileData.riot;
+  const form = riot?.recentForm;
 
   return (
-    <div className="profile-page-wrapper">
+    <div className="profile-page">
       <Header user={user} />
-      {isOwner && ( <EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} /> )}
-      {!isOwner && ( <FeedbackModal isOpen={isFeedbackModalOpen} onRequestClose={() => setIsFeedbackModalOpen(false)} onFeedbackSubmit={handleFeedbackSubmit} targetUserName={profileData.nickname} /> )}
-      <div className="profile-hud">
-        <div className="background-overlay"></div>
-        <div className="panel-champions">
-          {hasChampions && featuredChampion ? (
-            <>
-              <AnimatePresence mode="wait">
-                <motion.div key={featuredChampion.name} className="featured-champion" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <div className="champion-splash" style={{ backgroundImage: `url(${featuredChampion.splashUrl})` }}></div>
-                  <div className="champion-vignette"></div>
-                  <div className="champion-info-main">
-                    <div className="mastery-display">
-                      <img src={`https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/content/src/leagueclient/mastery/crest_emblem_${featuredChampion.masteryLevel}.png`} alt={`Maestria ${featuredChampion.masteryLevel}`} className="mastery-crest" onError={(e) => { e.target.style.display = 'none'; }} />
-                      <div className="mastery-details">
-                        <span className="mastery-level-main">Maestria {featuredChampion.masteryLevel}</span>
-                        <span className="mastery-points-main">{featuredChampion.masteryPoints > 0 ? featuredChampion.masteryPoints.toLocaleString('pt-BR') + ' Pontos' : ''}</span>
-                      </div>
-                    </div>
-                    <h2 className="champion-name-main">{featuredChampion.name}</h2>
-                  </div>
-                </motion.div>
-              </AnimatePresence>
-              <div className="champion-selection">
-                {profileData.topChampions.map(champ => (
-                  <div key={champ.name} className={`champion-selector ${featuredChampion.name === champ.name ? 'active' : ''}`} onMouseEnter={() => setFeaturedChampion(champ)} style={{ backgroundImage: `url(${champ.iconUrl})` }}>
-                    <div className="selector-overlay"></div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="placeholder-container">
-              <div className="placeholder-text">
-                <h2>Adicione os seus Campeões</h2>
-                {isOwner && <p>Clique em "Editar Perfil" para mostrar a sua maestria.</p>}
-              </div>
+      {isOwner && (<EditProfileModal isOpen={isEditModalOpen} onRequestClose={() => setIsEditModalOpen(false)} userData={profileData} onSave={handleProfileUpdate} user={user} riotLinked={!!profileData.riot} />)}
+      {isOwner && (<BannerPicker isOpen={isBannerOpen} onClose={() => setIsBannerOpen(false)} current={profileData.bannerSkin} onSave={handleBannerSave} />)}
+      {!isOwner && (<FeedbackModal isOpen={isFeedbackModalOpen} onRequestClose={() => setIsFeedbackModalOpen(false)} onFeedbackSubmit={handleFeedbackSubmit} targetUserName={profileData.nickname} />)}
+
+      {/* banner: a splash troca conforme o campeão em destaque */}
+      <section className="pf-banner">
+        <AnimatePresence>
+          <motion.div
+            key={bannerSplash || 'vazio'}
+            className={`pf-banner-art ${bannerSplash ? '' : 'pf-banner-empty'}`}
+            style={bannerSplash ? { backgroundImage: `url(${bannerSplash})` } : undefined}
+            initial={{ opacity: 0, scale: 1.08 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9, ease: EASE }}
+          />
+        </AnimatePresence>
+        <div className="pf-banner-shade" />
+        {isOwner && (
+          <button className="pf-banner-edit" onClick={() => setIsBannerOpen(true)}>
+            <FaImage /> {profileData.bannerSkin ? 'Trocar fundo' : 'Escolher fundo'}
+          </button>
+        )}
+
+        <div className="pf-identity">
+          <motion.div className="pf-avatar" initial={{ scale: 0.6, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ duration: 0.9, ease: EASE, delay: 0.4 }}>
+            <img src={profileData.avatarImageUrl || DEFAULT_AVATAR} alt="" />
+          </motion.div>
+          <motion.div className="pf-id-text" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.6 }}>
+            <h1 className="pf-name">
+              {profileData.nickname}
+              {riot && <span className="pf-riot-tag">{riot.gameName}#{riot.tagLine}</span>}
+            </h1>
+            <div className="pf-elos">
+              <span className="pf-elo"><small>Solo/Duo</small>{profileData.eloSoloQ || 'Sem elo'}</span>
+              <span className="pf-elo"><small>Flex</small>{profileData.eloFlex || 'Sem elo'}</span>
+              {roles.length > 0 && <span className="pf-elo pf-elo-role"><small>Rotas</small>{roles.join(' e ')}</span>}
+              {profileData.honorLevel != null && (
+                <span className="pf-elo pf-elo-declared" title="Informado pelo jogador. A Riot não disponibiliza este dado.">
+                  <small>Honra · declarado</small>Nível {profileData.honorLevel}
+                </span>
+              )}
+              {profileData.clashTrophies > 0 && (
+                <span className="pf-elo pf-elo-declared" title="Informado pelo jogador. A Riot não disponibiliza este dado.">
+                  <small>Clash · declarado</small>
+                  {profileData.clashTrophies} {profileData.clashTrophies === 1 ? 'troféu' : 'troféus'}
+                  {profileData.clashBestTier ? ` · Tier ${CLASH_TIERS[profileData.clashBestTier]}` : ''}
+                </span>
+              )}
             </div>
-          )}
-        </div>
-        <motion.div style={{ '--main-champ-bg': `url(${mainChampionSplash})` }} className="panel-data">
-          <div className="profile-actions-container">
+            {form?.results?.length > 0 && (
+              <div className="pf-form" aria-label="Últimas partidas ranqueadas">
+                <div className="pf-form-pips">
+                  {form.results.map((r, i) => (<span key={i} className={r} title={r === 'W' ? 'Vitória' : 'Derrota'}>{r === 'W' ? 'V' : 'D'}</span>))}
+                </div>
+                {form.streak >= 2 && (
+                  <span className={`pf-streak ${form.streakType}`}>
+                    {form.streak} {form.streakType === 'W' ? 'vitórias seguidas' : 'derrotas seguidas'}
+                  </span>
+                )}
+              </div>
+            )}
+          </motion.div>
+          <div className="pf-actions">
             {isOwner ? (
-              <button onClick={() => setIsEditModalOpen(true)} className="profile-action-button"><FaEdit /> Editar Perfil</button>
+              <button onClick={() => setIsEditModalOpen(true)} className="hx-button"><FaEdit /> Editar perfil</button>
             ) : (
               <>
-                <button onClick={handleAddFriend} className="profile-action-button add-friend"><FaUserPlus /> Adicionar Amigo</button>
-                <button onClick={() => setIsFeedbackModalOpen(true)} className="profile-action-button leave-feedback"><FaCommentDots /> Deixar Feedback</button>
+                <button onClick={handleAddFriend} className="hx-button"><FaUserPlus /> Adicionar amigo</button>
+                <button onClick={() => setIsFeedbackModalOpen(true)} className="hx-button ghost"><FaCommentDots /> Avaliar</button>
               </>
             )}
           </div>
-          <div className="data-header">
-            <div className="avatar-hex">
-              <img src={profileData.avatarImageUrl || 'https://i.imgur.com/8c7eFp3.png'} alt="Avatar" />
+        </div>
+      </section>
+
+      <main className="pf-body">
+        <section className="pf-champs">
+          <h2 className="pf-h2">Campeões principais</h2>
+          {champions.length > 0 ? (
+            <div className="pf-champ-row">
+              {champions.map((c, i) => (
+                <motion.button
+                  type="button"
+                  key={c.name}
+                  className={`pf-champ ${featuredChampion?.name === c.name ? 'active' : ''}`}
+                  onMouseEnter={() => setFeaturedChampion(c)}
+                  onFocus={() => setFeaturedChampion(c)}
+                  initial={{ opacity: 0, y: 40, rotateX: -25 }}
+                  animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                  transition={{ duration: 0.8, ease: EASE, delay: 0.7 + i * 0.12 }}
+                >
+                  <span className="pf-champ-art" style={{ backgroundImage: `url(${loadingArt(c)})` }} />
+                  <span className="pf-champ-info">
+                    <span className="pf-champ-name">{c.name}</span>
+                    <span className="pf-champ-mastery">
+                      {c.masteryLevel ? `Maestria ${c.masteryLevel}` : 'Sem maestria'}
+                      {c.masteryPoints > 0 && <em>{c.masteryPoints.toLocaleString('pt-BR')} pts</em>}
+                    </span>
+                  </span>
+                </motion.button>
+              ))}
             </div>
-            <div className="header-info">
-              <h1 className="nickname">{profileData.nickname}</h1>
-              <div className="elo-container">
-                <div className="elo-display solo"><span>SoloQ:</span> {profileData.eloSoloQ || 'Unranked'}</div>
-                <div className="elo-display flex"><span>Flex:</span> {profileData.eloFlex || 'Unranked'}</div>
-              </div>
+          ) : (
+            <div className="pf-empty">
+              {isOwner ? 'Mostre os campeões que você mais joga. Use "Editar perfil" para adicionar até três.' : 'Este invocador ainda não escolheu seus campeões.'}
             </div>
-          </div>
-          <div className="data-section roles">
-            <h3 className="section-title"><FaCrown /> Rotas</h3>
-            {profileData.roles && profileData.roles.primary ? (
-              <div className="roles-display-container">
-                <div className="role-display-item primary"><span>{profileData.roles.primary}</span></div>
-                {profileData.roles.secondary && (<div className="role-display-item secondary"><span>{profileData.roles.secondary}</span></div>)}
-              </div>
-            ) : (<p className="placeholder-text-small">Adicione as suas rotas.</p>)}
-          </div>
-          <div className="data-section bio">
-            <h3 className="section-title"><FaUserFriends /> Biografia</h3>
-            {profileData.bio ? (<p>{profileData.bio}</p>) : (<p className="placeholder-text-small">Conte sobre o seu estilo de jogo.</p>)}
-          </div>
-          <div className="data-section reputation">
-            <h3 className="section-title"><FaHeart /> Reputação</h3>
-            <div className="reputation-bar-container">
-              <motion.div className="reputation-bar-positive" animate={{ width: `${reputationPercentage}%` }} transition={{ duration: 1.5, ease: "easeOut" }}></motion.div>
+          )}
+        </section>
+
+        <aside className="pf-side">
+          {isOwner && <RiotLinkPanel user={user} riot={riot} onChanged={reloadProfile} />}
+          <section className="pf-card">
+            <h2 className="pf-h2">Sobre</h2>
+            <p className={profileData.bio ? 'pf-bio' : 'pf-muted'}>
+              {profileData.bio || (isOwner ? 'Conte como você joga: horários, estilo e o que procura num duo.' : 'Sem biografia por enquanto.')}
+            </p>
+          </section>
+
+          <section className="pf-card">
+            <h2 className="pf-h2">Reputação</h2>
+            <div className="pf-rep-top">
+              <svg viewBox="0 0 120 120" className="pf-rep-ring" role="img" aria-label={totalFeedback ? `${reputation}% de avaliações positivas` : 'Sem avaliações'}>
+                <circle cx="60" cy="60" r="52" className="pf-rep-track" />
+                <motion.circle
+                  cx="60" cy="60" r="52" className="pf-rep-fill"
+                  strokeDasharray={RING}
+                  initial={{ strokeDashoffset: RING }}
+                  animate={{ strokeDashoffset: RING * (1 - reputation / 100) }}
+                  transition={{ duration: 1.6, ease: EASE, delay: 0.8 }}
+                />
+                <text x="60" y="62" className="pf-rep-num">{totalFeedback ? `${reputation}%` : '—'}</text>
+                <text x="60" y="80" className="pf-rep-sub">positiva</text>
+              </svg>
+              <p className="pf-muted">
+                {totalFeedback
+                  ? `${totalFeedback} ${totalFeedback === 1 ? 'avaliação' : 'avaliações'} de outros jogadores.`
+                  : 'Ainda sem avaliações. Elas aparecem depois de jogar com outros invocadores.'}
+              </p>
             </div>
-            <div className="feedback-details">
-              <div className="feedback-stat"><FaHeart /> Bom Companheiro: <span>{profileData.feedback?.bomCompanheiro || 0}</span></div>
-              <div className="feedback-stat"><FaBrain /> Estratégico: <span>{profileData.feedback?.estrategico || 0}</span></div>
-              <div className="feedback-stat"><FaFistRaised /> Jogou Muito: <span>{profileData.feedback?.jogouMuito || 0}</span></div>
-              <div className="feedback-stat negative"><FaExclamationTriangle /> Tóxico: <span>{profileData.feedback?.toxico || 0}</span></div>
-              <div className="feedback-stat negative"><FaRunning /> AFK / Quit: <span>{profileData.feedback?.afk || 0}</span></div>
-            </div>
-          </div>
-        </motion.div>
-      </div>
+            <ul className="pf-bars">
+              {FEEDBACK_ROWS.map((r, i) => (
+                <li key={r.id} className={r.good ? 'good' : 'bad'}>
+                  <span className="pf-bar-label">{r.icon}{r.label}</span>
+                  <span className="pf-bar-track">
+                    <motion.span className="pf-bar-fill" initial={{ width: 0 }} animate={{ width: `${((feedback[r.id] || 0) / maxFeedback) * 100}%` }} transition={{ duration: 1, ease: EASE, delay: 0.9 + i * 0.08 }} />
+                  </span>
+                  <span className="pf-bar-n">{feedback[r.id] || 0}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </main>
     </div>
   );
 };

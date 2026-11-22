@@ -1,0 +1,889 @@
+-- #####################################################################
+-- DuoUp - SETUP COMPLETO DO BANCO (Supabase)
+--
+-- Como usar: copie ESTE ARQUIVO INTEIRO, cole no SQL Editor do Supabase
+-- e clique em Run. Pode rodar quantas vezes quiser: tudo usa
+-- "if not exists", "create or replace" e "drop ... if exists".
+--
+-- Sempre que um recurso novo for adicionado ao DuoUp, ele entra aqui,
+-- no fim do arquivo. Basta rodar o arquivo inteiro de novo.
+--
+-- Seções:
+--   1. Base: perfis, amizades, feedback, chats e fila (tabelas)
+--   2. Permissões das tabelas
+--   3. Integração com a Riot
+--   4. Fundo do perfil, honra e Clash
+--   5. Fila de duo (matchmaking)
+--   6. Feed da Taverna (posts, curtidas, comentários e prints)
+--   7. Avaliação depois do duo
+-- #####################################################################
+
+
+
+-- #####################################################################
+-- 1. Base
+-- #####################################################################
+
+-- =====================================================================
+-- DuoUp - Schema do Supabase
+-- Como usar: Supabase Dashboard -> SQL Editor -> cole este arquivo -> Run
+-- Pode rodar de novo sem problema (usa IF NOT EXISTS / OR REPLACE).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- PERFIS (1 por usuário do Supabase Auth)
+-- ---------------------------------------------------------------------
+create table if not exists public.profiles (
+  id              uuid primary key references auth.users (id) on delete cascade,
+  nickname        text not null check (char_length(nickname) between 2 and 24),
+  bio             text not null default '' check (char_length(bio) <= 500),
+  avatar_url      text,
+  elo_solo        text not null default '',
+  elo_flex        text not null default '',
+  role_primary    text check (role_primary in ('Top','Jungle','Mid','ADC','Support')),
+  role_secondary  text check (role_secondary in ('Top','Jungle','Mid','ADC','Support')),
+  top_champions   jsonb not null default '[]'::jsonb,
+  -- Campos para a integração com a Riot (preenchidos pelo backend no futuro)
+  riot_game_name  text,
+  riot_tag_line   text,
+  riot_puuid      text unique,
+  riot_verified   boolean not null default false,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles: leitura pública" on public.profiles;
+create policy "profiles: leitura pública" on public.profiles
+  for select using (true);
+
+drop policy if exists "profiles: dono atualiza" on public.profiles;
+create policy "profiles: dono atualiza" on public.profiles
+  for update using (auth.uid() = id) with check (auth.uid() = id);
+
+drop policy if exists "profiles: dono cria" on public.profiles;
+create policy "profiles: dono cria" on public.profiles
+  for insert with check (auth.uid() = id);
+
+-- Usuário não pode marcar a própria conta Riot como verificada pelo frontend
+create or replace function public.protect_riot_fields()
+returns trigger language plpgsql as $$
+begin
+  if auth.role() = 'authenticated' then
+    new.riot_puuid    := old.riot_puuid;
+    new.riot_verified := old.riot_verified;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists profiles_protect_riot on public.profiles;
+create trigger profiles_protect_riot before update on public.profiles
+  for each row execute function public.protect_riot_fields();
+
+-- Cria o perfil automaticamente quando alguém se cadastra
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, nickname)
+  values (
+    new.id,
+    rpad(left(coalesce(nullif(trim(new.raw_user_meta_data ->> 'nickname'), ''), split_part(new.email, '@', 1)), 24), 2, '_')
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------
+-- FEEDBACK / REPUTAÇÃO (1 avaliação por par de usuários, pode ser trocada)
+-- ---------------------------------------------------------------------
+create table if not exists public.profile_feedback (
+  from_id    uuid not null references public.profiles (id) on delete cascade,
+  to_id      uuid not null references public.profiles (id) on delete cascade,
+  type       text not null check (type in ('bomCompanheiro','estrategico','jogouMuito','toxico','afk')),
+  created_at timestamptz not null default now(),
+  primary key (from_id, to_id),
+  check (from_id <> to_id)
+);
+
+alter table public.profile_feedback enable row level security;
+
+drop policy if exists "feedback: ver os meus" on public.profile_feedback;
+create policy "feedback: ver os meus" on public.profile_feedback
+  for select using (auth.uid() = from_id);
+
+drop policy if exists "feedback: criar" on public.profile_feedback;
+create policy "feedback: criar" on public.profile_feedback
+  for insert with check (auth.uid() = from_id);
+
+drop policy if exists "feedback: trocar" on public.profile_feedback;
+create policy "feedback: trocar" on public.profile_feedback
+  for update using (auth.uid() = from_id) with check (auth.uid() = from_id);
+
+-- Contagem pública sem expor QUEM avaliou
+create or replace function public.feedback_counts(target uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(type, total), '{}'::jsonb)
+  from (select type, count(*) as total from profile_feedback where to_id = target group by type) t;
+$$;
+grant execute on function public.feedback_counts(uuid) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- AMIZADES
+-- ---------------------------------------------------------------------
+create table if not exists public.friendships (
+  requester_id uuid not null references public.profiles (id) on delete cascade,
+  addressee_id uuid not null references public.profiles (id) on delete cascade,
+  status       text not null default 'pending' check (status in ('pending','accepted')),
+  created_at   timestamptz not null default now(),
+  primary key (requester_id, addressee_id),
+  check (requester_id <> addressee_id)
+);
+
+-- Impede pedido duplicado no sentido inverso (A->B e B->A)
+create unique index if not exists friendships_pair_uniq
+  on public.friendships (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
+
+alter table public.friendships enable row level security;
+
+drop policy if exists "friendships: participantes veem" on public.friendships;
+create policy "friendships: participantes veem" on public.friendships
+  for select using (auth.uid() in (requester_id, addressee_id));
+
+drop policy if exists "friendships: enviar pedido" on public.friendships;
+create policy "friendships: enviar pedido" on public.friendships
+  for insert with check (auth.uid() = requester_id and status = 'pending');
+
+drop policy if exists "friendships: aceitar" on public.friendships;
+create policy "friendships: aceitar" on public.friendships
+  for update using (auth.uid() = addressee_id) with check (auth.uid() = addressee_id);
+
+drop policy if exists "friendships: remover" on public.friendships;
+create policy "friendships: remover" on public.friendships
+  for delete using (auth.uid() in (requester_id, addressee_id));
+
+create or replace function public.are_friends(a uuid, b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from friendships
+    where status = 'accepted'
+      and ((requester_id = a and addressee_id = b) or (requester_id = b and addressee_id = a))
+  );
+$$;
+
+-- ---------------------------------------------------------------------
+-- CHAT GERAL + REAÇÕES
+-- ---------------------------------------------------------------------
+create table if not exists public.general_messages (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  text       text not null check (char_length(text) between 1 and 1000),
+  reply_to   bigint references public.general_messages (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists general_messages_created_idx on public.general_messages (created_at desc);
+
+alter table public.general_messages enable row level security;
+
+drop policy if exists "general: leitura pública" on public.general_messages;
+create policy "general: leitura pública" on public.general_messages
+  for select using (true);
+
+drop policy if exists "general: enviar" on public.general_messages;
+create policy "general: enviar" on public.general_messages
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "general: apagar a minha" on public.general_messages;
+create policy "general: apagar a minha" on public.general_messages
+  for delete using (auth.uid() = user_id);
+
+create table if not exists public.message_reactions (
+  message_id bigint not null references public.general_messages (id) on delete cascade,
+  user_id    uuid   not null references public.profiles (id) on delete cascade,
+  emoji      text   not null check (emoji in ('👍','❤️','😂','👎')),
+  primary key (message_id, user_id, emoji)
+);
+
+alter table public.message_reactions enable row level security;
+
+drop policy if exists "reactions: leitura pública" on public.message_reactions;
+create policy "reactions: leitura pública" on public.message_reactions
+  for select using (true);
+
+drop policy if exists "reactions: reagir" on public.message_reactions;
+create policy "reactions: reagir" on public.message_reactions
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "reactions: desfazer" on public.message_reactions;
+create policy "reactions: desfazer" on public.message_reactions
+  for delete using (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------
+-- CHAT PRIVADO (só entre amigos)
+-- ---------------------------------------------------------------------
+create table if not exists public.private_messages (
+  id           bigint generated always as identity primary key,
+  sender_id    uuid not null references public.profiles (id) on delete cascade,
+  recipient_id uuid not null references public.profiles (id) on delete cascade,
+  text         text not null check (char_length(text) between 1 and 1000),
+  created_at   timestamptz not null default now()
+);
+create index if not exists private_messages_pair_idx
+  on public.private_messages (least(sender_id, recipient_id), greatest(sender_id, recipient_id), created_at);
+
+alter table public.private_messages enable row level security;
+
+drop policy if exists "dm: participantes veem" on public.private_messages;
+create policy "dm: participantes veem" on public.private_messages
+  for select using (auth.uid() in (sender_id, recipient_id));
+
+drop policy if exists "dm: enviar para amigo" on public.private_messages;
+create policy "dm: enviar para amigo" on public.private_messages
+  for insert with check (auth.uid() = sender_id and public.are_friends(sender_id, recipient_id));
+
+-- ---------------------------------------------------------------------
+-- FILA DE DUO (base para o matchmaking - próxima etapa)
+-- ---------------------------------------------------------------------
+create table if not exists public.duo_queue (
+  user_id       uuid primary key references public.profiles (id) on delete cascade,
+  queue_type    text not null default 'solo' check (queue_type in ('solo','flex')),
+  my_role       text not null check (my_role in ('Top','Jungle','Mid','ADC','Support','Fill')),
+  wanted_role   text not null check (wanted_role in ('Top','Jungle','Mid','ADC','Support','Fill')),
+  mood          text not null default 'casual' check (mood in ('tryhard','casual','tilt')),
+  uses_mic      boolean not null default false,
+  joined_at     timestamptz not null default now()
+);
+
+alter table public.duo_queue enable row level security;
+
+drop policy if exists "queue: ver a minha" on public.duo_queue;
+create policy "queue: ver a minha" on public.duo_queue
+  for select using (auth.uid() = user_id);
+
+drop policy if exists "queue: entrar" on public.duo_queue;
+create policy "queue: entrar" on public.duo_queue
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "queue: sair" on public.duo_queue;
+create policy "queue: sair" on public.duo_queue
+  for delete using (auth.uid() = user_id);
+
+create table if not exists public.duo_matches (
+  id         bigint generated always as identity primary key,
+  player_a   uuid not null references public.profiles (id) on delete cascade,
+  player_b   uuid not null references public.profiles (id) on delete cascade,
+  status     text not null default 'proposed' check (status in ('proposed','accepted','declined','expired')),
+  a_accepted boolean not null default false,
+  b_accepted boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.duo_matches enable row level security;
+
+drop policy if exists "matches: participantes veem" on public.duo_matches;
+create policy "matches: participantes veem" on public.duo_matches
+  for select using (auth.uid() in (player_a, player_b));
+-- Criação/atualização de matches fica a cargo do backend (service_role).
+
+-- ---------------------------------------------------------------------
+-- REALTIME
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['general_messages','message_reactions','private_messages','friendships','duo_matches'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- PERMISSÕES
+-- ---------------------------------------------------------------------
+-- Permissões das tabelas (o RLS continua decidindo QUAIS linhas cada um vê/altera)
+grant usage on schema public to anon, authenticated;
+
+grant select on public.profiles, public.general_messages, public.message_reactions to anon;
+
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update on public.profile_feedback to authenticated;
+grant select, insert, update, delete on public.friendships to authenticated;
+grant select, insert, delete on public.general_messages to authenticated;
+grant select, insert, delete on public.message_reactions to authenticated;
+grant select, insert on public.private_messages to authenticated;
+grant select, insert, delete on public.duo_queue to authenticated;
+grant select on public.duo_matches to authenticated;
+
+grant execute on function public.feedback_counts(uuid) to anon, authenticated;
+grant execute on function public.are_friends(uuid, uuid) to authenticated;
+
+
+-- #####################################################################
+-- 2. Permissões
+-- #####################################################################
+
+-- Permissões das tabelas (o RLS continua decidindo QUAIS linhas cada um vê/altera)
+grant usage on schema public to anon, authenticated;
+
+grant select on public.profiles, public.general_messages, public.message_reactions to anon;
+
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update on public.profile_feedback to authenticated;
+grant select, insert, update, delete on public.friendships to authenticated;
+grant select, insert, delete on public.general_messages to authenticated;
+grant select, insert, delete on public.message_reactions to authenticated;
+grant select, insert on public.private_messages to authenticated;
+grant select, insert, delete on public.duo_queue to authenticated;
+grant select on public.duo_matches to authenticated;
+
+grant execute on function public.feedback_counts(uuid) to anon, authenticated;
+grant execute on function public.are_friends(uuid, uuid) to authenticated;
+
+-- backend (Edge Functions com service_role)
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
+
+-- #####################################################################
+-- 3. Riot
+-- #####################################################################
+
+-- =====================================================================
+-- DuoUp - Integração com a Riot
+-- (parte do setup.sql)
+-- =====================================================================
+
+-- Dados que vêm da API da Riot (só a Edge Function "riot" escreve aqui)
+alter table public.profiles
+  add column if not exists riot_platform      text,          -- ex.: br1
+  add column if not exists profile_icon_id    int,
+  add column if not exists summoner_level     int,
+  add column if not exists rank_solo          jsonb,         -- { tier, rank, lp, wins, losses }
+  add column if not exists rank_flex          jsonb,
+  add column if not exists top_mastery        jsonb not null default '[]'::jsonb,
+  add column if not exists recent_form        jsonb,         -- { results: ['W','L',...], streak: 3, streakType: 'W' }
+  add column if not exists riot_synced_at     timestamptz;
+
+-- O usuário não pode forjar dados da Riot pelo site: só o backend (service_role) altera
+create or replace function public.protect_riot_fields()
+returns trigger language plpgsql as $$
+begin
+  if auth.role() = 'authenticated' then
+    new.riot_puuid       := old.riot_puuid;
+    new.riot_verified    := old.riot_verified;
+    new.riot_game_name   := old.riot_game_name;
+    new.riot_tag_line    := old.riot_tag_line;
+    new.riot_platform    := old.riot_platform;
+    new.profile_icon_id  := old.profile_icon_id;
+    new.summoner_level   := old.summoner_level;
+    new.rank_solo        := old.rank_solo;
+    new.rank_flex        := old.rank_flex;
+    new.top_mastery      := old.top_mastery;
+    new.recent_form      := old.recent_form;
+    new.riot_synced_at   := old.riot_synced_at;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+-- Verificações em andamento: "troque seu ícone para X para provar que a conta é sua"
+create table if not exists public.riot_link_requests (
+  user_id        uuid primary key references public.profiles (id) on delete cascade,
+  puuid          text not null,
+  game_name      text not null,
+  tag_line       text not null,
+  platform       text not null,
+  expected_icon  int  not null,
+  created_at     timestamptz not null default now()
+);
+
+alter table public.riot_link_requests enable row level security;
+
+drop policy if exists "riot link: ver o meu" on public.riot_link_requests;
+create policy "riot link: ver o meu" on public.riot_link_requests
+  for select using (auth.uid() = user_id);
+
+grant select on public.riot_link_requests to authenticated;
+
+-- O backend (Edge Function) usa o papel service_role; ele também precisa de permissão nas tabelas
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
+
+-- #####################################################################
+-- 4. Perfil extra
+-- #####################################################################
+
+-- =====================================================================
+-- DuoUp - Fundo do perfil, honra e Clash (declarados pelo jogador)
+-- (parte do setup.sql)
+-- =====================================================================
+
+alter table public.profiles
+  -- skin escolhida para o banner: { championId: 'Vayne', num: 11, name: 'Vayne Sentinela' }
+  add column if not exists banner_skin     jsonb,
+  -- a API pública da Riot não informa estes dados, então são declarados pelo jogador
+  add column if not exists honor_level     smallint check (honor_level between 0 and 5),
+  add column if not exists clash_trophies  smallint not null default 0 check (clash_trophies between 0 and 999),
+  add column if not exists clash_best_tier smallint check (clash_best_tier between 1 and 4);
+
+
+-- #####################################################################
+-- 5. Fila de duo
+-- #####################################################################
+
+-- =====================================================================
+-- DuoUp - Fila de duo (matchmaking)
+-- (parte do setup.sql)
+--
+-- Como funciona:
+--  * queue_join  : entra na fila e já tenta achar um duo
+--  * queue_poll  : o site chama a cada poucos segundos; expira propostas
+--                  vencidas, tenta achar duo e devolve o estado atual
+--  * match_respond: aceitar ou recusar a proposta (20s para responder)
+--  * queue_leave : sai da fila
+-- Regras de compatibilidade:
+--  * mesma fila (Solo/Duo ou Flex) e conta Riot vinculada
+--  * elo a no máximo 1 tier de distância (sem elo joga com até Ouro)
+--  * rotas que se completam (o que eu jogo = o que o outro quer, ou Fill)
+--  * mesmo clima (tryhard / de boa / sair do tilt); após 60s na fila
+--    o clima deixa de ser exigido
+--  * prioridade: mesma fase (os dois vindo de vitórias ou de derrotas),
+--    elo mais próximo, quem espera há mais tempo
+-- =====================================================================
+
+alter table public.duo_queue
+  add column if not exists status   text not null default 'searching' check (status in ('searching','matched')),
+  add column if not exists match_id bigint references public.duo_matches (id) on delete set null;
+
+alter table public.duo_matches
+  add column if not exists queue_type text not null default 'solo';
+
+-- modos: solo (Solo/Duo), flex, normal (escolha alternada) e aram
+alter table public.duo_queue drop constraint if exists duo_queue_queue_type_check;
+alter table public.duo_queue add constraint duo_queue_queue_type_check
+  check (queue_type in ('solo', 'flex', 'normal', 'aram'));
+
+-- ---------------------------------------------------------------------
+-- Elo em número: Ferro=0 ... Desafiante=9 ; sem elo = -1
+-- ---------------------------------------------------------------------
+create or replace function public.tier_index(r jsonb)
+returns int language sql immutable as $$
+  select case r ->> 'tier'
+    when 'IRON' then 0 when 'BRONZE' then 1 when 'SILVER' then 2 when 'GOLD' then 3
+    when 'PLATINUM' then 4 when 'EMERALD' then 5 when 'DIAMOND' then 6
+    when 'MASTER' then 7 when 'GRANDMASTER' then 8 when 'CHALLENGER' then 9
+    else -1 end;
+$$;
+
+-- posição fina para ordenar por proximidade (tier*4 + divisão)
+create or replace function public.elo_score(r jsonb)
+returns int language sql immutable as $$
+  select case when public.tier_index(r) < 0 then 8
+    else public.tier_index(r) * 4 + case r ->> 'rank' when 'IV' then 0 when 'III' then 1 when 'II' then 2 else 3 end
+  end;
+$$;
+
+-- ranqueadas: no máximo 1 tier de diferença; normal: 2; aram: 3 (só para não juntar extremos)
+drop function if exists public.tiers_compatible(int, int);
+create or replace function public.tiers_compatible(a int, b int, max_gap int default 1)
+returns boolean language sql immutable as $$
+  select case when a < 0 or b < 0 then greatest(a, b) <= 2 + max_gap else abs(a - b) <= max_gap end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Tenta formar um duo para o usuário. Devolve o id da proposta ou null.
+-- ---------------------------------------------------------------------
+create or replace function public.try_match(p_user uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare
+  me        duo_queue%rowtype;
+  me_prof   profiles%rowtype;
+  me_rank   jsonb;
+  gap       int;
+  cand      uuid;
+  new_match bigint;
+begin
+  select * into me from duo_queue where user_id = p_user and status = 'searching' for update;
+  if not found then return null; end if;
+  select * into me_prof from profiles where id = p_user;
+  me_rank := case when me.queue_type = 'flex' then me_prof.rank_flex else me_prof.rank_solo end;
+  gap := case me.queue_type when 'normal' then 2 when 'aram' then 3 else 1 end;
+
+  select q.user_id into cand
+  from duo_queue q
+  join profiles p on p.id = q.user_id
+  where q.status = 'searching'
+    and q.user_id <> p_user
+    and q.queue_type = me.queue_type
+    and p.riot_verified
+    -- rotas (no ARAM não existem)
+    and (me.queue_type = 'aram' or (
+          (me.my_role = q.wanted_role or q.wanted_role = 'Fill')
+      and (q.my_role = me.wanted_role or me.wanted_role = 'Fill')
+      and (me.my_role <> q.my_role or me.my_role = 'Fill')))
+    -- elo
+    and public.tiers_compatible(
+          public.tier_index(me_rank),
+          public.tier_index(case when q.queue_type = 'flex' then p.rank_flex else p.rank_solo end),
+          gap)
+    -- clima (relaxa depois de 60s de espera de qualquer um dos dois)
+    and (q.mood = me.mood
+         or now() - me.joined_at > interval '60 seconds'
+         or now() - q.joined_at > interval '60 seconds')
+    -- não juntar de novo quem acabou de recusar/expirar um com o outro
+    and not exists (
+      select 1 from duo_matches m
+      where m.status in ('declined', 'expired')
+        and m.created_at > now() - interval '10 minutes'
+        and ((m.player_a = p_user and m.player_b = q.user_id) or (m.player_b = p_user and m.player_a = q.user_id))
+    )
+  order by
+    ((p.recent_form ->> 'streakType') is not distinct from (me_prof.recent_form ->> 'streakType')) desc,
+    (q.mood = me.mood) desc,
+    abs(public.elo_score(case when q.queue_type = 'flex' then p.rank_flex else p.rank_solo end) - public.elo_score(me_rank)),
+    q.joined_at
+  limit 1
+  for update of q skip locked;
+
+  if cand is null then return null; end if;
+
+  insert into duo_matches (player_a, player_b, queue_type)
+  values (p_user, cand, me.queue_type)
+  returning id into new_match;
+
+  update duo_queue set status = 'matched', match_id = new_match where user_id in (p_user, cand);
+  return new_match;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Entrar na fila
+-- ---------------------------------------------------------------------
+create or replace function public.queue_join(p_queue text, p_my_role text, p_wanted_role text, p_mood text, p_mic boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'Entre na sua conta para usar a fila.'; end if;
+  if not exists (select 1 from profiles where id = uid and riot_verified) then
+    raise exception 'Vincule sua conta Riot no perfil para entrar na fila.';
+  end if;
+
+  delete from duo_queue where user_id = uid;
+  insert into duo_queue (user_id, queue_type, my_role, wanted_role, mood, uses_mic)
+  values (uid, p_queue, p_my_role, p_wanted_role, p_mood, coalesce(p_mic, false));
+
+  perform public.try_match(uid);
+  return public.queue_poll();
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Estado atual + manutenção (expira propostas, tenta achar duo)
+-- ---------------------------------------------------------------------
+create or replace function public.queue_poll()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  m   duo_matches%rowtype;
+  me  duo_queue%rowtype;
+  accepted_match bigint;
+begin
+  if uid is null then return jsonb_build_object('status', 'idle'); end if;
+
+  -- propostas vencidas (20s + margem): quem aceitou volta para a fila, quem não respondeu sai
+  for m in
+    select * from duo_matches
+    where status = 'proposed' and created_at < now() - interval '25 seconds'
+      and uid in (player_a, player_b)
+    for update
+  loop
+    update duo_matches set status = 'expired' where id = m.id;
+    update duo_queue set status = 'searching', match_id = null, joined_at = now()
+      where match_id = m.id and ((user_id = m.player_a and m.a_accepted) or (user_id = m.player_b and m.b_accepted));
+    delete from duo_queue where match_id = m.id;
+  end loop;
+
+  select * into me from duo_queue where user_id = uid;
+
+  if found and me.status = 'searching' then
+    perform public.try_match(uid);
+    select * into me from duo_queue where user_id = uid;
+  end if;
+
+  if not found then
+    -- duo aceito nos últimos 2 minutos? mostra a tela de "duo formado"
+    select id into accepted_match from duo_matches
+      where status = 'accepted' and uid in (player_a, player_b) and created_at > now() - interval '2 minutes'
+      order by created_at desc limit 1;
+    if accepted_match is not null then
+      return jsonb_build_object('status', 'accepted', 'match_id', accepted_match);
+    end if;
+    return jsonb_build_object('status', 'idle');
+  end if;
+
+  return jsonb_build_object(
+    'status', me.status,
+    'match_id', me.match_id,
+    'queue_type', me.queue_type,
+    'my_role', me.my_role,
+    'wanted_role', me.wanted_role,
+    'mood', me.mood,
+    'joined_at', me.joined_at,
+    'in_queue', (select count(*) from duo_queue where queue_type = me.queue_type)
+  );
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Aceitar / recusar
+-- ---------------------------------------------------------------------
+create or replace function public.match_respond(p_match bigint, p_accept boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  m   duo_matches%rowtype;
+  other uuid;
+begin
+  select * into m from duo_matches where id = p_match for update;
+  if not found or uid not in (m.player_a, m.player_b) then raise exception 'Proposta não encontrada.'; end if;
+  if m.status <> 'proposed' then return public.queue_poll(); end if;
+  other := case when uid = m.player_a then m.player_b else m.player_a end;
+
+  if not p_accept then
+    update duo_matches set status = 'declined' where id = m.id;
+    delete from duo_queue where user_id = uid;
+    update duo_queue set status = 'searching', match_id = null where user_id = other and match_id = m.id;
+    return public.queue_poll();
+  end if;
+
+  if uid = m.player_a then
+    update duo_matches set a_accepted = true where id = m.id returning * into m;
+  else
+    update duo_matches set b_accepted = true where id = m.id returning * into m;
+  end if;
+
+  if m.a_accepted and m.b_accepted then
+    update duo_matches set status = 'accepted' where id = m.id;
+    delete from duo_queue where match_id = m.id;
+    -- viram amigos automaticamente, para poderem conversar no chat privado
+    insert into friendships (requester_id, addressee_id, status)
+    values (m.player_a, m.player_b, 'accepted')
+    on conflict do nothing;
+    update friendships set status = 'accepted'
+      where least(requester_id, addressee_id) = least(m.player_a, m.player_b)
+        and greatest(requester_id, addressee_id) = greatest(m.player_a, m.player_b);
+  end if;
+
+  return public.queue_poll();
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Sair da fila
+-- ---------------------------------------------------------------------
+create or replace function public.queue_leave()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); me duo_queue%rowtype;
+begin
+  select * into me from duo_queue where user_id = uid;
+  if found and me.match_id is not null then
+    perform public.match_respond(me.match_id, false);
+  end if;
+  delete from duo_queue where user_id = uid;
+  return jsonb_build_object('status', 'idle');
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Permissões
+-- ---------------------------------------------------------------------
+revoke execute on function public.try_match(uuid) from public, anon, authenticated;
+grant execute on function public.queue_join(text, text, text, text, boolean) to authenticated;
+grant execute on function public.queue_poll() to authenticated;
+grant execute on function public.match_respond(bigint, boolean) to authenticated;
+grant execute on function public.queue_leave() to authenticated;
+grant select on public.duo_matches to authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
+
+-- #####################################################################
+-- 6. Feed da Taverna
+-- #####################################################################
+
+-- =====================================================================
+-- DuoUp - Feed da Taverna (posts com prints, curtidas e comentários)
+-- (parte do setup.sql)
+-- =====================================================================
+
+create table if not exists public.posts (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  body       text not null default '' check (char_length(body) <= 2000),
+  images     text[] not null default '{}' check (cardinality(images) <= 4),
+  created_at timestamptz not null default now(),
+  check (char_length(body) > 0 or cardinality(images) > 0)
+);
+create index if not exists posts_created_idx on public.posts (created_at desc);
+
+create table if not exists public.post_likes (
+  post_id    bigint not null references public.posts (id) on delete cascade,
+  user_id    uuid   not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+create table if not exists public.post_comments (
+  id         bigint generated always as identity primary key,
+  post_id    bigint not null references public.posts (id) on delete cascade,
+  user_id    uuid   not null references public.profiles (id) on delete cascade,
+  body       text   not null check (char_length(body) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists post_comments_post_idx on public.post_comments (post_id, created_at);
+
+alter table public.posts enable row level security;
+alter table public.post_likes enable row level security;
+alter table public.post_comments enable row level security;
+
+-- posts: todos leem; cada um cria e apaga os seus
+drop policy if exists "posts: leitura pública" on public.posts;
+create policy "posts: leitura pública" on public.posts for select using (true);
+drop policy if exists "posts: criar" on public.posts;
+create policy "posts: criar" on public.posts for insert with check (auth.uid() = user_id);
+drop policy if exists "posts: apagar o meu" on public.posts;
+create policy "posts: apagar o meu" on public.posts for delete using (auth.uid() = user_id);
+
+-- curtidas
+drop policy if exists "likes: leitura pública" on public.post_likes;
+create policy "likes: leitura pública" on public.post_likes for select using (true);
+drop policy if exists "likes: curtir" on public.post_likes;
+create policy "likes: curtir" on public.post_likes for insert with check (auth.uid() = user_id);
+drop policy if exists "likes: descurtir" on public.post_likes;
+create policy "likes: descurtir" on public.post_likes for delete using (auth.uid() = user_id);
+
+-- comentários: autor do comentário ou dono do post podem apagar
+drop policy if exists "comments: leitura pública" on public.post_comments;
+create policy "comments: leitura pública" on public.post_comments for select using (true);
+drop policy if exists "comments: comentar" on public.post_comments;
+create policy "comments: comentar" on public.post_comments for insert with check (auth.uid() = user_id);
+drop policy if exists "comments: apagar" on public.post_comments;
+create policy "comments: apagar" on public.post_comments for delete using (
+  auth.uid() = user_id or auth.uid() = (select p.user_id from public.posts p where p.id = post_id)
+);
+
+grant select on public.posts, public.post_likes, public.post_comments to anon;
+grant select, insert, delete on public.posts, public.post_likes, public.post_comments to authenticated;
+grant all on public.posts, public.post_likes, public.post_comments to service_role;
+
+-- tempo real para novos posts, curtidas e comentários
+do $$
+declare t text;
+begin
+  foreach t in array array['posts','post_likes','post_comments'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Storage: bucket público para os prints (máx. 5 MB, só imagens)
+-- Cada usuário só envia/apaga arquivos dentro da pasta com o próprio id.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('post-images', 'post-images', true, 5242880, array['image/webp','image/jpeg','image/png','image/gif'])
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "post-images: enviar na minha pasta" on storage.objects;
+create policy "post-images: enviar na minha pasta" on storage.objects for insert to authenticated
+  with check (bucket_id = 'post-images' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "post-images: apagar da minha pasta" on storage.objects;
+create policy "post-images: apagar da minha pasta" on storage.objects for delete to authenticated
+  using (bucket_id = 'post-images' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "post-images: leitura pública" on storage.objects;
+create policy "post-images: leitura pública" on storage.objects for select
+  using (bucket_id = 'post-images');
+
+
+-- #####################################################################
+-- 7. Avaliação depois do duo
+--
+-- 15 minutos depois de um duo formado, cada jogador recebe um card
+-- "Como foi jogar com Fulano?". A resposta vira feedback no perfil
+-- (profile_feedback, uma avaliação por par) e conta na reputação.
+-- "Não chegamos a jogar" só fecha o pedido, sem avaliar.
+-- #####################################################################
+
+create table if not exists public.match_reviews (
+  match_id    bigint not null references public.duo_matches (id) on delete cascade,
+  reviewer_id uuid   not null references public.profiles (id) on delete cascade,
+  played      boolean not null default true,
+  type        text check (type in ('bomCompanheiro','estrategico','jogouMuito','toxico','afk')),
+  created_at  timestamptz not null default now(),
+  primary key (match_id, reviewer_id)
+);
+
+alter table public.match_reviews enable row level security;
+
+drop policy if exists "match reviews: ver as minhas" on public.match_reviews;
+create policy "match reviews: ver as minhas" on public.match_reviews
+  for select using (auth.uid() = reviewer_id);
+
+grant select on public.match_reviews to authenticated;
+grant all on public.match_reviews to service_role;
+
+-- duos formados que ainda espero avaliar (de 15 min a 7 dias atrás)
+create or replace function public.pending_duo_reviews()
+returns table (match_id bigint, partner_id uuid, queue_type text, matched_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select m.id,
+         case when m.player_a = auth.uid() then m.player_b else m.player_a end,
+         m.queue_type,
+         m.created_at
+  from duo_matches m
+  where m.status = 'accepted'
+    and auth.uid() in (m.player_a, m.player_b)
+    and m.created_at < now() - interval '15 minutes'
+    and m.created_at > now() - interval '7 days'
+    and not exists (select 1 from match_reviews r where r.match_id = m.id and r.reviewer_id = auth.uid())
+  order by m.created_at desc
+  limit 3;
+$$;
+
+-- registra a avaliação de um duo
+create or replace function public.review_duo(p_match bigint, p_played boolean, p_type text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  m   duo_matches%rowtype;
+  partner uuid;
+begin
+  select * into m from duo_matches where id = p_match;
+  if not found or m.status <> 'accepted' or uid not in (m.player_a, m.player_b) then
+    raise exception 'Duo não encontrado.';
+  end if;
+  if p_played and p_type is null then raise exception 'Escolha uma avaliação.'; end if;
+  partner := case when uid = m.player_a then m.player_b else m.player_a end;
+
+  insert into match_reviews (match_id, reviewer_id, played, type)
+  values (p_match, uid, p_played, case when p_played then p_type end)
+  on conflict (match_id, reviewer_id) do update set played = excluded.played, type = excluded.type, created_at = now();
+
+  if p_played then
+    insert into profile_feedback (from_id, to_id, type)
+    values (uid, partner, p_type)
+    on conflict (from_id, to_id) do update set type = excluded.type, created_at = now();
+  end if;
+end $$;
+
+grant execute on function public.pending_duo_reviews() to authenticated;
+grant execute on function public.review_duo(bigint, boolean, text) to authenticated;

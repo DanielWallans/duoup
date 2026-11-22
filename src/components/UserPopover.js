@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaUserPlus, FaEye } from 'react-icons/fa';
+import { DEFAULT_AVATAR } from '../api';
 import '../styles/UserPopover.css';
 
 const UserPopover = ({ user, position, onClose, onAddFriend }) => {
@@ -19,7 +20,7 @@ const UserPopover = ({ user, position, onClose, onAddFriend }) => {
         transition={{ duration: 0.2 }}
       >
         <div className="popover-header">
-          <img src={user.avatarUrl || 'https://i.imgur.com/8c7eFp3.png'} alt={user.nickname} />
+          <img src={user.avatarUrl || DEFAULT_AVATAR} alt={user.nickname} />
           <h3>{user.nickname}</h3>
         </div>
         <div className="popover-actions">

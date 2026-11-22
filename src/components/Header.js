@@ -1,86 +1,65 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { signOut } from 'firebase/auth';
-import { auth } from '../firebase';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { supabase } from '../supabase';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaSignOutAlt } from 'react-icons/fa';
+import { DEFAULT_AVATAR } from '../api';
+import Logo from './Logo';
 import '../styles/Header.css';
 
 const Header = ({ user }) => {
   const navigate = useNavigate();
-  const [isDropdownOpen, setDropdownOpen] = useState(false);
   const location = useLocation();
-  const isProfilePage = location.pathname.startsWith('/profile');
+  const [isDropdownOpen, setDropdownOpen] = useState(false);
 
   const handleLogout = async () => {
-    try {
-      await signOut(auth);
-      navigate('/login');
-    } catch (error) {
-      console.error('Erro ao fazer logout:', error);
-    }
+    const { error } = await supabase.auth.signOut();
+    if (error) console.error('Erro ao fazer logout:', error);
+    navigate('/login');
   };
 
+  const links = [{ to: '/home', label: 'Taverna' }];
+  if (user) {
+    links.push({ to: '/fila', label: 'Fila de duo' });
+    links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });
+  }
+
   return (
-    <header className={`hextech-header ${isProfilePage ? 'solid' : ''}`}>
-      <div className="corner-decoration top-left"></div>
-      <div className="corner-decoration top-right"></div>
+    <header className="hx-header">
+      <Link to="/home" className="hx-brand" aria-label="DuoUp, ir para o início">
+        <Logo size={34} />
+      </Link>
 
-      <motion.div
-        className="header-logo"
-        initial={{ opacity: 0, x: -50 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.5, delay: 0.2 }}
-      >
-        <Link to="/home" className="logo-link">DuoUp</Link>
-      </motion.div>
+      <nav className="hx-nav" aria-label="Principal">
+        {links.map(({ to, label }) => {
+          const active = location.pathname === to;
+          return (
+            <NavLink key={to} to={to} className={`hx-nav-link ${active ? 'active' : ''}`}>
+              {label}
+              {active && <motion.span layoutId="hx-nav-mark" className="hx-nav-mark" />}
+            </NavLink>
+          );
+        })}
+      </nav>
 
-      <motion.nav
-        className="header-nav"
-        initial={{ opacity: 0, y: -30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.4 }}
-      >
-        <Link to="/home" className="nav-link"><span>Home</span></Link>
-        
-        {user && (
-          <>
-            <Link to={`/profile/${user.uid}`} className="nav-link">
-              <span>Meu Perfil</span>
-            </Link>
-            
-            {/* 3. ADICIONAR O NOVO LINK PARA O CLASH */}
-            <Link to="/clash" className="nav-link">
-              <span>Clash</span>
-            </Link>
-          </>
-        )}
-      </motion.nav>
-
-      <motion.div
-        className="header-actions"
-        initial={{ opacity: 0, x: 50 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.5, delay: 0.6 }}
-      >
+      <div className="hx-actions">
         {user && user.nickname ? (
           <>
-            <button className="user-nickname-button" onClick={() => setDropdownOpen(!isDropdownOpen)}>
-              {user.nickname}
+            <button className="hx-user" onClick={() => setDropdownOpen(!isDropdownOpen)} aria-expanded={isDropdownOpen}>
+              <img src={user.avatarImageUrl || DEFAULT_AVATAR} alt="" />
+              <span>{user.nickname}</span>
             </button>
             <AnimatePresence>
               {isDropdownOpen && (
                 <motion.div
-                  className="user-dropdown"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.2 }}
+                  className="hx-dropdown hx-panel"
+                  initial={{ opacity: 0, y: -8, clipPath: 'inset(0 0 100% 0)' }}
+                  animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' }}
+                  exit={{ opacity: 0, y: -8, clipPath: 'inset(0 0 100% 0)' }}
+                  transition={{ duration: 0.25, ease: [0.7, 0, 0.2, 1] }}
                 >
-                  <div className="dropdown-info">
-                    <span className="dropdown-email">{user.email}</span>
-                  </div>
-                  <button onClick={handleLogout} className="dropdown-logout-button">
+                  <span className="hx-dropdown-email">{user.email}</span>
+                  <button onClick={handleLogout} className="hx-logout">
                     <FaSignOutAlt /> Sair
                   </button>
                 </motion.div>
@@ -88,11 +67,9 @@ const Header = ({ user }) => {
             </AnimatePresence>
           </>
         ) : (
-          <div className="visitor-actions">
-            <Link to="/login" className="login-button">Entrar / Cadastrar</Link>
-          </div>
+          <Link to="/login" className="hx-button">Entrar ou criar conta</Link>
         )}
-      </motion.div>
+      </div>
     </header>
   );
 };

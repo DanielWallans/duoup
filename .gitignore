@@ -1,8 +1,15 @@
-﻿node_modules/
+node_modules/
 *.log
 .env
+.env.local
+.env.*.local
 .DS_Store
 build/
 dist/
-# Ignorar a chave de serviço do Firebase do backend
-backend/serviceAccountKey.json
+# Nunca versionar credenciais
+*serviceAccount*.json
+supabase/.temp/
+.vercel
+
+.vercel
+.env*

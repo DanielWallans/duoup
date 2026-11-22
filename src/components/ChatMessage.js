@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { FaReply } from 'react-icons/fa';
+import { DEFAULT_AVATAR } from '../api';
 import '../styles/ChatMessage.css';
 
 const availableReactions = ['👍', '❤️', '😂', '👎'];
@@ -11,7 +12,7 @@ const ChatMessage = ({ message, currentUser, onUserClick, onReactionClick, onRep
   const [showPicker, setShowPicker] = useState(false);
   const [tooltip, setTooltip] = useState({ visible: false, reactors: [] });
 
-  const timestamp = message.timestamp?.toDate ? message.timestamp.toDate() : new Date();
+  const timestamp = message.createdAt ? new Date(message.createdAt) : new Date();
   
   const userHasReacted = (emoji) => {
     if (!currentUser) return false;
@@ -37,7 +38,7 @@ const ChatMessage = ({ message, currentUser, onUserClick, onReactionClick, onRep
       onMouseLeave={() => setShowPicker(false)}
     >
       <img 
-        src={message.user.avatarUrl || 'https://i.imgur.com/8c7eFp3.png'} 
+        src={message.user.avatarUrl || DEFAULT_AVATAR} 
         alt={message.user.nickname} 
         className="chat-message-avatar"
         onClick={handleUserClick}
