@@ -1018,3 +1018,16 @@ end $$;
 drop trigger if exists comments_rate_limit on public.post_comments;
 create trigger comments_rate_limit before insert on public.post_comments
   for each row execute function public.rate_limit_comments();
+
+-- mensagens privadas: ninguém envia DM para quem bloqueou ou foi bloqueado
+drop policy if exists "dm: enviar para amigo" on public.private_messages;
+create policy "dm: enviar para amigo" on public.private_messages
+  for insert with check (
+    auth.uid() = sender_id
+    and public.are_friends(sender_id, recipient_id)
+    and not exists (
+      select 1 from public.user_blocks b
+      where (b.blocker_id = sender_id and b.blocked_id = recipient_id)
+         or (b.blocker_id = recipient_id and b.blocked_id = sender_id)
+    )
+  );

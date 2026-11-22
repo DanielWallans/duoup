@@ -97,3 +97,5 @@
   color: #fff;
   transform: scale(1.1);
 }
+.chat-window-messages .message.system { align-self: center; max-width: 90%; text-align: center; background: none; color: var(--mist-dim, #8c97aa); font-size: 0.85rem; font-style: italic; }
+.chat-window-input:disabled, .chat-window-send-button:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -435,3 +435,30 @@ export async function blockUser(myId, targetId) {
 export async function unblockUser(myId, targetId) {
   check(await supabase.from('user_blocks').delete().match({ blocker_id: myId, blocked_id: targetId }));
 }
+
+// Lista de bloqueados compartilhada entre feed, chats e perfil: bloquear num lugar vale em todos
+let blockedCache = { uid: null, ids: new Set(), loaded: false };
+const blockListeners = new Set();
+const emitBlocks = () => blockListeners.forEach((fn) => fn(blockedCache.ids));
+
+export function subscribeBlocks(fn) {
+  blockListeners.add(fn);
+  return () => blockListeners.delete(fn);
+}
+
+export async function loadBlocks(myId) {
+  if (!myId) return new Set();
+  if (blockedCache.uid === myId && blockedCache.loaded) return blockedCache.ids;
+  const ids = await getBlockedIds(myId);
+  blockedCache = { uid: myId, ids, loaded: true };
+  emitBlocks();
+  return ids;
+}
+
+export async function setBlocked(myId, targetId, block) {
+  if (block) await blockUser(myId, targetId); else await unblockUser(myId, targetId);
+  const ids = new Set(blockedCache.uid === myId ? blockedCache.ids : []);
+  if (block) ids.add(targetId); else ids.delete(targetId);
+  blockedCache = { uid: myId, ids, loaded: true };
+  emitBlocks();
+}

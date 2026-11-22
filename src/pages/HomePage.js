@@ -9,6 +9,7 @@ import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
 import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, DEFAULT_AVATAR } from '../api';
+import useBlocked from '../useBlocked';
 import '../styles/HomePage.css';
 
 const HomePage = ({ user }) => {
@@ -19,6 +20,7 @@ const HomePage = ({ user }) => {
   const messageFeedRef = useRef(null);
   const [popover, setPopover] = useState({ visible: false, userData: null, position: { x: 0, y: 0 } });
   const [replyingTo, setReplyingTo] = useState(null);
+  const blocked = useBlocked(user?.uid);
 
   const loadMessages = useCallback(async () => {
     try {
@@ -149,7 +151,7 @@ const HomePage = ({ user }) => {
         <div className="chat-window-terminal">
           <div className="message-feed-terminal" ref={messageFeedRef}>
             <AnimatePresence>
-              {messages.map(msg => (
+              {messages.filter((msg) => !blocked.has(msg.user?.uid)).map(msg => (
                 <ChatMessage
                   key={msg.id}
                   message={msg}

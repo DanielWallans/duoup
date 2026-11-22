@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaCommentDots } from 'react-icons/fa';
-import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFriendRequest, DEFAULT_AVATAR } from '../api';
+import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaCommentDots, FaBan } from 'react-icons/fa';
+import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFriendRequest, setBlocked as saveBlocked, DEFAULT_AVATAR } from '../api';
+import useBlocked from '../useBlocked';
 import Header from '../components/Header';
 import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
@@ -38,6 +39,9 @@ const ProfilePage = ({ user, onProfileChange }) => {
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [isBannerOpen, setIsBannerOpen] = useState(false);
   const isOwner = user && user.uid === userId;
+  const blockedIds = useBlocked(user?.uid);
+  const isBlocked = !!userId && blockedIds.has(userId);
+  const [blockBusy, setBlockBusy] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -108,6 +112,21 @@ const ProfilePage = ({ user, onProfileChange }) => {
     } catch (error) {
       console.error('Erro ao enviar feedback:', error);
       toast.error('Não foi possível enviar a avaliação.');
+    }
+  };
+
+  const toggleBlock = async () => {
+    if (!user || isOwner) return;
+    const name = profileData?.nickname || 'este jogador';
+    if (!isBlocked && !window.confirm(`Bloquear ${name}? Você não verá mais posts, comentários e mensagens dessa pessoa, e vocês não cairão juntos na fila.`)) return;
+    setBlockBusy(true);
+    try {
+      await saveBlocked(user.uid, userId, !isBlocked);
+      toast.success(isBlocked ? `${name} desbloqueado.` : `${name} bloqueado.`);
+    } catch (error) {
+      toast.error(error.message || 'Não foi possível atualizar o bloqueio.');
+    } finally {
+      setBlockBusy(false);
     }
   };
 
@@ -219,8 +238,13 @@ const ProfilePage = ({ user, onProfileChange }) => {
               <button onClick={() => setIsEditModalOpen(true)} className="hx-button"><FaEdit /> Editar perfil</button>
             ) : (
               <>
-                <button onClick={handleAddFriend} className="hx-button"><FaUserPlus /> Adicionar amigo</button>
-                <button onClick={() => setIsFeedbackModalOpen(true)} className="hx-button ghost"><FaCommentDots /> Avaliar</button>
+                {!isBlocked && <button onClick={handleAddFriend} className="hx-button"><FaUserPlus /> Adicionar amigo</button>}
+                {!isBlocked && <button onClick={() => setIsFeedbackModalOpen(true)} className="hx-button ghost"><FaCommentDots /> Avaliar</button>}
+                {user && (
+                  <button onClick={toggleBlock} disabled={blockBusy} className={`hx-button ghost pf-block ${isBlocked ? 'is-blocked' : ''}`}>
+                    <FaBan /> {isBlocked ? 'Desbloquear' : 'Bloquear'}
+                  </button>
+                )}
               </>
             )}
           </div>

@@ -7,8 +7,9 @@ import { supabase } from '../supabase';
 import {
   getFeed, getPost, createPost, deletePost, setLike, getComments, addComment, deleteComment,
   uploadPostImage, timeAgo, DEFAULT_AVATAR, FEED_PAGE,
-  reportContent, REPORT_REASONS, getBlockedIds, blockUser,
+  reportContent, REPORT_REASONS, setBlocked as saveBlocked,
 } from '../api';
+import useBlocked from '../useBlocked';
 import '../styles/Feed.css';
 
 const EASE = [0.7, 0, 0.2, 1];
@@ -408,18 +409,15 @@ const Feed = ({ user }) => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [fresh, setFresh] = useState(0); // posts novos de outras pessoas
   const myId = user?.uid;
-  const [blocked, setBlocked] = useState(() => new Set());
+  const blocked = useBlocked(myId);
   const [reporting, setReporting] = useState(null); // { kind, id }
-
-  useEffect(() => { getBlockedIds(myId).then(setBlocked).catch(() => {}); }, [myId]);
 
   const block = async (author) => {
     if (!author?.uid) return;
     const name = author.nickname || 'este jogador';
-    if (!window.confirm(`Bloquear ${name}? Você não verá mais os posts e comentários dessa pessoa, e vocês não cairão juntos na fila.`)) return;
+    if (!window.confirm(`Bloquear ${name}? Você não verá mais os posts e comentários dessa pessoa, e vocês não cairão juntos na fila. Dá para desbloquear no perfil.`)) return;
     try {
-      await blockUser(myId, author.uid);
-      setBlocked((prev) => new Set(prev).add(author.uid));
+      await saveBlocked(myId, author.uid, true);
       toast.success(`${author.nickname || 'Jogador'} bloqueado.`);
     } catch (err) {
       toast.error(err.message || 'Não foi possível bloquear.');

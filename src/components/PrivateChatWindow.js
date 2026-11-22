@@ -3,6 +3,7 @@ import { FaTimes, FaMinus, FaPaperPlane } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
 import { getPrivateMessages, sendPrivateMessage, DEFAULT_AVATAR } from '../api';
+import useBlocked from '../useBlocked';
 import '../styles/PrivateChatWindow.css';
 
 const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
@@ -11,6 +12,7 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
   const messagesEndRef = useRef(null);
   const myId = currentUser?.uid;
   const friendId = friend?.uid;
+  const isBlocked = useBlocked(myId).has(friendId);
 
   const load = useCallback(async () => {
     if (!myId || !friendId) return;
@@ -69,7 +71,8 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
         </div>
       </div>
       <div className="chat-window-messages">
-        {messages.map(msg => (
+        {isBlocked && <p className="message system">Você bloqueou este jogador. Desbloqueie no perfil para conversar de novo.</p>}
+        {!isBlocked && messages.map(msg => (
           <p key={msg.id} className={`message ${msg.sender_id === myId ? 'sent' : 'received'}`}>
             {msg.text}
           </p>
@@ -77,8 +80,8 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
         <div ref={messagesEndRef} />
       </div>
       <form className="chat-window-form" onSubmit={handleSendMessage}>
-        <input type="text" className="chat-window-input" placeholder="Digite uma mensagem..." maxLength={1000} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
-        <button type="submit" className="chat-window-send-button">
+        <input type="text" className="chat-window-input" disabled={isBlocked} placeholder={isBlocked ? 'Jogador bloqueado' : 'Digite uma mensagem...'} maxLength={1000} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
+        <button type="submit" className="chat-window-send-button" disabled={isBlocked}>
           <FaPaperPlane />
         </button>
       </form>
