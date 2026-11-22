@@ -261,3 +261,5 @@
 .pf-block { opacity: 0.75; }
 .pf-block:hover { opacity: 1; color: #ffc4ca; }
 .pf-block.is-blocked { opacity: 1; color: #ffc4ca; border-color: var(--ember); }
+
+.pf-history { margin-top: 2.5rem; }

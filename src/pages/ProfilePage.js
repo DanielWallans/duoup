@@ -10,6 +10,7 @@ import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
 import RiotLinkPanel from '../components/RiotLinkPanel';
 import BannerPicker from '../components/BannerPicker';
+import MatchHistory from '../components/MatchHistory';
 import { skinSplashUrl } from '../api';
 import { FaImage } from 'react-icons/fa';
 import '../styles/ProfilePage.css';
@@ -282,6 +283,13 @@ const ProfilePage = ({ user, onProfileChange }) => {
             <div className="pf-empty">
               {isOwner ? 'Mostre os campeões que você mais joga. Use "Editar perfil" para adicionar até três.' : 'Este invocador ainda não escolheu seus campeões.'}
             </div>
+          )}
+
+          {riot && (
+            <section className="pf-history">
+              <h2 className="pf-h2">Partidas recentes</h2>
+              <MatchHistory matches={form?.matches} isOwner={isOwner} />
+            </section>
           )}
         </section>
 

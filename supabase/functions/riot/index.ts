@@ -20,7 +20,7 @@ const REGION = 'americas';
 
 const RANKED_SOLO = 420;
 const RANKED_FLEX = 440;
-const RECENT_MATCHES = 8;
+const RECENT_MATCHES = 10;
 const SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 
 const cors = {
@@ -99,10 +99,29 @@ async function collectRiotData(puuid: string) {
   // Últimas partidas ranqueadas: vitória/derrota e sequência atual
   const matches = await Promise.all((matchIds ?? []).map((id: string) => riot(REGION, `/lol/match/v5/matches/${id}`)));
   const results: string[] = [];
+  const history: any[] = []; // histórico exibido no perfil
   for (const m of matches) {
     if (!m || ![RANKED_SOLO, RANKED_FLEX].includes(m.info?.queueId)) continue;
     const me = m.info.participants.find((p: any) => p.puuid === puuid);
-    if (me && !me.gameEndedInEarlySurrender) results.push(me.win ? 'W' : 'L');
+    if (!me) continue;
+    const remake = !!me.gameEndedInEarlySurrender;
+    if (!remake) results.push(me.win ? 'W' : 'L');
+    const c = champs.byKey[String(me.championId)] ?? { id: me.championName, name: me.championName };
+    const team = m.info.participants.filter((p: any) => p.teamId === me.teamId);
+    const teamKills = team.reduce((a: number, p: any) => a + (p.kills ?? 0), 0);
+    history.push({
+      id: m.metadata?.matchId,
+      queue: m.info.queueId === RANKED_FLEX ? 'flex' : 'solo',
+      result: remake ? 'R' : me.win ? 'W' : 'L',
+      champion: c.name,
+      championIcon: `https://ddragon.leagueoflegends.com/cdn/${champs.version}/img/champion/${c.id}.png`,
+      role: me.teamPosition || null,
+      kills: me.kills, deaths: me.deaths, assists: me.assists,
+      cs: (me.totalMinionsKilled ?? 0) + (me.neutralMinionsKilled ?? 0),
+      killParticipation: teamKills ? Math.round(((me.kills + me.assists) / teamKills) * 100) : 0,
+      duration: m.info.gameDuration,
+      endedAt: m.info.gameEndTimestamp ?? (m.info.gameStartTimestamp + m.info.gameDuration * 1000),
+    });
   }
   let streak = 0;
   for (const r of results) { if (r === results[0]) streak++; else break; }
@@ -113,7 +132,7 @@ async function collectRiotData(puuid: string) {
     rank_solo: mapRank(solo),
     rank_flex: mapRank(flex),
     top_mastery: topMastery,
-    recent_form: { results, streak, streakType: results[0] ?? null },
+    recent_form: { results, streak, streakType: results[0] ?? null, matches: history },
     riot_synced_at: new Date().toISOString(),
   };
 }
