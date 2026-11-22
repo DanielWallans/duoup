@@ -283,7 +283,7 @@ const QueueAccepted = ({ match, onAgain }) => {
   return (
     <motion.section className="qdone" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.6, ease: EASE }}>
       <h1>Duo formado</h1>
-      <p>Vocês agora são amigos no DuoUp e já podem conversar pelo chat. Adicione no LoL e chame para a partida.</p>
+      <p>Vocês agora são amigos no DuoUp e já podem conversar pelo chat. Adicione no LoL e chame para a partida. Daqui a 15 minutos o DuoUp pergunta como foi jogar juntos.</p>
       <OpponentCard match={match} />
       <div className="qdone-id">
         <span>{riotId}</span>

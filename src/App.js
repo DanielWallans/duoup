@@ -10,6 +10,7 @@ import ProfilePage from './pages/ProfilePage';
 import QueuePage from './pages/QueuePage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
+import DuoReviewPrompt from './components/DuoReviewPrompt';
 import RiftBackground from './components/RiftBackground';
 import PageGates from './components/PageGates';
 import { AnimatePresence } from 'framer-motion';
@@ -100,6 +101,7 @@ function App() {
         <AnimatedRoutes user={user} refreshUser={refreshUser} />
 
         {user && user.nickname && <SocialBar user={user} />}
+        {user && user.nickname && <DuoReviewPrompt user={user} />}
       </div>
     </Router>
   );

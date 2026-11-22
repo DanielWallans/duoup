@@ -395,3 +395,14 @@ export const timeAgo = (iso) => {
   if (s < 604800) return `${Math.floor(s / 86400)} d`;
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 };
+
+// ---------- Avaliação depois do duo (setup.sql, seção 7) ----------
+export async function getPendingDuoReviews() {
+  const rows = await rpc('pending_duo_reviews');
+  const partners = await Promise.all((rows || []).map((r) => getProfile(r.partner_id).catch(() => null)));
+  return (rows || []).map((r, i) => ({ matchId: r.match_id, queueType: r.queue_type, matchedAt: r.matched_at, partner: partners[i] }))
+    .filter((r) => r.partner);
+}
+
+export const reviewDuo = (matchId, played, type = null) =>
+  rpc('review_duo', { p_match: matchId, p_played: played, p_type: type });
