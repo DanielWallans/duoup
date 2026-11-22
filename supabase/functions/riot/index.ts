@@ -205,13 +205,22 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'sync') {
-      const { data: profile } = await admin.from('profiles').select('riot_puuid, riot_verified, riot_synced_at').eq('id', userId).single();
+      const { data: profile } = await admin.from('profiles')
+        .select('riot_puuid, riot_verified, riot_synced_at, riot_game_name, riot_tag_line').eq('id', userId).single();
       if (!profile?.riot_verified || !profile.riot_puuid) throw new HttpError(400, 'Vincule sua conta Riot primeiro.');
       if (profile.riot_synced_at && Date.now() - new Date(profile.riot_synced_at).getTime() < SYNC_COOLDOWN_MS) {
         throw new HttpError(429, 'Dados atualizados há pouco. Espere dois minutos para atualizar de novo.');
       }
-      const data = await collectRiotData(profile.riot_puuid);
-      const { error } = await admin.from('profiles').update(data).eq('id', userId);
+      // O PUUID é criptografado por chave de API: se a chave mudou, o salvo não vale mais.
+      // Por isso buscamos o PUUID atual pelo Riot ID antes de consultar o resto.
+      let puuid = profile.riot_puuid;
+      if (profile.riot_game_name && profile.riot_tag_line) {
+        const account = await getAccount(profile.riot_game_name, profile.riot_tag_line);
+        if (!account) throw new HttpError(404, 'Não achamos mais esta conta Riot. Se você mudou o nome ou a tag, desvincule e vincule de novo.');
+        puuid = account.puuid;
+      }
+      const data = await collectRiotData(puuid);
+      const { error } = await admin.from('profiles').update({ ...data, riot_puuid: puuid }).eq('id', userId);
       if (error) throw error;
       return json({ synced: true });
     }
