@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
-import { FaHeart, FaRegHeart, FaRegComment, FaImage, FaTimes, FaTrash, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaHeart, FaRegHeart, FaRegComment, FaImage, FaTimes, FaTrash, FaChevronLeft, FaChevronRight, FaEllipsisH, FaFlag, FaBan } from 'react-icons/fa';
 import { supabase } from '../supabase';
 import {
   getFeed, getPost, createPost, deletePost, setLike, getComments, addComment, deleteComment,
   uploadPostImage, timeAgo, DEFAULT_AVATAR, FEED_PAGE,
+  reportContent, REPORT_REASONS, getBlockedIds, blockUser,
 } from '../api';
 import '../styles/Feed.css';
 
@@ -27,6 +28,90 @@ const Author = ({ author, createdAt }) => (
     </div>
   </div>
 );
+
+// ---------------------------------------------------------------- denúncia
+const ReportDialog = ({ target, onClose }) => {
+  const [reason, setReason] = useState(null);
+  const [details, setDetails] = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    if (!reason) return;
+    setSending(true);
+    try {
+      await reportContent(target.kind, target.id, reason, details);
+      toast.success('Denúncia enviada. Obrigado por manter a Taverna limpa.');
+      onClose();
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível enviar a denúncia.');
+      setSending(false);
+    }
+  };
+
+  return (
+    <motion.div className="fd-modal-overlay" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.form
+        className="fd-modal hx-panel"
+        onSubmit={send}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fd-report-title"
+        initial={{ y: 24, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 24, opacity: 0 }}
+        transition={{ duration: 0.3, ease: EASE }}
+      >
+        <h3 id="fd-report-title">Denunciar {target.kind === 'post' ? 'post' : 'comentário'}</h3>
+        <p className="fd-muted">Com 3 denúncias de pessoas diferentes, o conteúdo sai da Taverna.</p>
+        <div className="fd-reasons" role="radiogroup">
+          {REPORT_REASONS.map((r) => (
+            <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className={`fd-reason ${reason === r.id ? 'on' : ''}`} onClick={() => setReason(r.id)}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <textarea value={details} onChange={(e) => setDetails(e.target.value.slice(0, 300))} placeholder="Quer contar mais? (opcional)" rows={2} />
+        <div className="fd-modal-actions">
+          <button type="button" className="fd-link-btn" onClick={onClose}>Cancelar</button>
+          <button className="hx-button" disabled={!reason || sending}>{sending ? 'Enviando' : 'Enviar denúncia'}</button>
+        </div>
+      </motion.form>
+    </motion.div>
+  );
+};
+
+// menu "..." de um post de outra pessoa
+const PostMenu = ({ post, onReport, onBlock }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  return (
+    <div className="fd-menu" ref={ref}>
+      <button className="fd-icon-btn" onClick={() => setOpen(!open)} aria-label="Mais opções" aria-expanded={open}><FaEllipsisH /></button>
+      <AnimatePresence>
+        {open && (
+          <motion.div className="fd-menu-list" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
+            <button onClick={() => { setOpen(false); onReport(); }}><FaFlag /> Denunciar post</button>
+            <button onClick={() => { setOpen(false); onBlock(); }}><FaBan /> Bloquear {post.author?.nickname || 'jogador'}</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
 
 // ---------------------------------------------------------------- composer
 const Composer = ({ user, onPosted }) => {
@@ -165,7 +250,7 @@ const Lightbox = ({ images, index, onClose, onMove }) => {
 };
 
 // ---------------------------------------------------------------- comentários
-const Comments = ({ post, user, onCountChange }) => {
+const Comments = ({ post, user, onCountChange, blocked, onReport }) => {
   const [list, setList] = useState(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -192,11 +277,13 @@ const Comments = ({ post, user, onCountChange }) => {
       setText('');
       await load();
     } catch (err) {
-      toast.error('Não foi possível comentar.');
+      toast.error(err.message || 'Não foi possível comentar.');
     } finally {
       setSending(false);
     }
   };
+
+  const visible = (list || []).filter((c) => !blocked?.has(c.userId));
 
   const remove = async (id) => {
     try { await deleteComment(id); await load(); } catch { toast.error('Não foi possível apagar o comentário.'); }
@@ -204,17 +291,19 @@ const Comments = ({ post, user, onCountChange }) => {
 
   return (
     <motion.div className="fd-comments" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-      {list === null ? <p className="fd-muted">Carregando comentários</p> : list.length === 0 ? <p className="fd-muted">Ninguém comentou ainda.</p> : (
+      {list === null ? <p className="fd-muted">Carregando comentários</p> : visible.length === 0 ? <p className="fd-muted">Ninguém comentou ainda.</p> : (
         <ul>
-          {list.map((c) => (
+          {visible.map((c) => (
             <li key={c.id}>
               <Link to={`/profile/${c.author?.uid}`} className="fd-avatar sm"><img src={c.author?.avatarImageUrl || DEFAULT_AVATAR} alt="" /></Link>
               <div className="fd-comment-body">
                 <span><Link to={`/profile/${c.author?.uid}`} className="fd-name">{c.author?.nickname}</Link> <small>{timeAgo(c.createdAt)}</small></span>
                 <p>{c.body}</p>
               </div>
-              {user && (user.uid === c.userId || user.uid === post.userId) && (
+              {user && (user.uid === c.userId || user.uid === post.userId) ? (
                 <button className="fd-icon-btn" onClick={() => remove(c.id)} aria-label="Apagar comentário"><FaTrash /></button>
+              ) : user && (
+                <button className="fd-icon-btn" onClick={() => onReport({ kind: 'comment', id: c.id })} aria-label="Denunciar comentário" title="Denunciar"><FaFlag /></button>
               )}
             </li>
           ))}
@@ -233,7 +322,7 @@ const Comments = ({ post, user, onCountChange }) => {
 };
 
 // ---------------------------------------------------------------- post
-const PostCard = ({ post, user, onChange, onDeleted, index }) => {
+const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, onBlock }) => {
   const [showComments, setShowComments] = useState(false);
   const [lightbox, setLightbox] = useState(null);
   const [burst, setBurst] = useState(0);
@@ -269,7 +358,11 @@ const PostCard = ({ post, user, onChange, onDeleted, index }) => {
     >
       <header className="fd-post-head">
         <Author author={post.author} createdAt={post.createdAt} />
-        {user?.uid === post.userId && <button className="fd-icon-btn" onClick={remove} aria-label="Apagar post"><FaTrash /></button>}
+        {user?.uid === post.userId ? (
+          <button className="fd-icon-btn" onClick={remove} aria-label="Apagar post"><FaTrash /></button>
+        ) : user && (
+          <PostMenu post={post} onReport={() => onReport({ kind: 'post', id: post.id })} onBlock={() => onBlock(post.author)} />
+        )}
       </header>
 
       {post.body && <p className="fd-body">{post.body}</p>}
@@ -292,7 +385,7 @@ const PostCard = ({ post, user, onChange, onDeleted, index }) => {
         </button>
       </footer>
 
-      <AnimatePresence>{showComments && <Comments post={post} user={user} onCountChange={setCommentCount} />}</AnimatePresence>
+      <AnimatePresence>{showComments && <Comments post={post} user={user} onCountChange={setCommentCount} blocked={blocked} onReport={onReport} />}</AnimatePresence>
 
       <AnimatePresence>
         {lightbox !== null && (
@@ -315,6 +408,25 @@ const Feed = ({ user }) => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [fresh, setFresh] = useState(0); // posts novos de outras pessoas
   const myId = user?.uid;
+  const [blocked, setBlocked] = useState(() => new Set());
+  const [reporting, setReporting] = useState(null); // { kind, id }
+
+  useEffect(() => { getBlockedIds(myId).then(setBlocked).catch(() => {}); }, [myId]);
+
+  const block = async (author) => {
+    if (!author?.uid) return;
+    const name = author.nickname || 'este jogador';
+    if (!window.confirm(`Bloquear ${name}? Você não verá mais os posts e comentários dessa pessoa, e vocês não cairão juntos na fila.`)) return;
+    try {
+      await blockUser(myId, author.uid);
+      setBlocked((prev) => new Set(prev).add(author.uid));
+      toast.success(`${author.nickname || 'Jogador'} bloqueado.`);
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível bloquear.');
+    }
+  };
+
+  const visiblePosts = posts?.filter((p) => !blocked.has(p.userId));
 
   const loadFirst = useCallback(async () => {
     try {
@@ -388,15 +500,15 @@ const Feed = ({ user }) => {
 
       {posts === null ? (
         <div className="fd-skeletons">{[0, 1, 2].map((i) => <div key={i} className="fd-skeleton" />)}</div>
-      ) : posts.length === 0 ? (
+      ) : visiblePosts.length === 0 ? (
         <div className="fd-empty">
           <h3>A Taverna está em silêncio</h3>
           <p>Seja o primeiro: poste um print da sua melhor jogada ou chame a galera para um duo.</p>
         </div>
       ) : (
         <AnimatePresence initial={false}>
-          {posts.map((p, i) => (
-            <PostCard key={p.id} post={p} user={user} index={i} onChange={updaterFor(p.id)} onDeleted={(id) => setPosts((list) => list.filter((x) => x.id !== id))} />
+          {visiblePosts.map((p, i) => (
+            <PostCard key={p.id} post={p} user={user} index={i} blocked={blocked} onReport={setReporting} onBlock={block} onChange={updaterFor(p.id)} onDeleted={(id) => setPosts((list) => list.filter((x) => x.id !== id))} />
           ))}
         </AnimatePresence>
       )}
@@ -405,6 +517,8 @@ const Feed = ({ user }) => {
         <button className="fd-more" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Carregando' : 'Ver posts anteriores'}</button>
       )}
       {posts?.length > 0 && !hasMore && <p className="fd-end">Você chegou ao começo da Taverna.</p>}
+
+      <AnimatePresence>{reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}</AnimatePresence>
     </div>
   );
 };

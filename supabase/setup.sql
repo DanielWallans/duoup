@@ -548,6 +548,11 @@ begin
         and m.created_at > now() - interval '10 minutes'
         and ((m.player_a = p_user and m.player_b = q.user_id) or (m.player_b = p_user and m.player_a = q.user_id))
     )
+    -- quem bloqueou (ou foi bloqueado) nunca cai junto na fila (seção 8)
+    and not exists (
+      select 1 from user_blocks b
+      where (b.blocker_id = p_user and b.blocked_id = q.user_id) or (b.blocker_id = q.user_id and b.blocked_id = p_user)
+    )
   order by
     ((p.recent_form ->> 'streakType') is not distinct from (me_prof.recent_form ->> 'streakType')) desc,
     (q.mood = me.mood) desc,
@@ -887,3 +892,129 @@ end $$;
 
 grant execute on function public.pending_duo_reviews() to authenticated;
 grant execute on function public.review_duo(bigint, boolean, text) to authenticated;
+
+-- #####################################################################
+-- 8. Moderação: denúncias, bloqueios e limite de envio
+--
+-- * Qualquer jogador denuncia um post ou comentário. Com 3 denúncias de
+--   pessoas diferentes, o conteúdo some da Taverna (o autor ainda vê).
+-- * Bloquear alguém esconde os posts e comentários dessa pessoa para você
+--   e impede que vocês dois caiam juntos na fila.
+-- * Limite: 5 posts a cada 10 minutos e 10 comentários por minuto.
+-- #####################################################################
+
+alter table public.posts         add column if not exists hidden boolean not null default false;
+alter table public.post_comments add column if not exists hidden boolean not null default false;
+
+-- conteúdo escondido continua visível só para o autor
+drop policy if exists "posts: leitura pública" on public.posts;
+create policy "posts: leitura pública" on public.posts for select
+  using (not hidden or auth.uid() = user_id);
+drop policy if exists "comments: leitura pública" on public.post_comments;
+create policy "comments: leitura pública" on public.post_comments for select
+  using (not hidden or auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------
+-- Denúncias
+-- ---------------------------------------------------------------------
+create table if not exists public.content_reports (
+  id          bigint generated always as identity primary key,
+  reporter_id uuid   not null references public.profiles (id) on delete cascade,
+  post_id     bigint references public.posts (id) on delete cascade,
+  comment_id  bigint references public.post_comments (id) on delete cascade,
+  reason      text   not null check (reason in ('spam', 'ofensa', 'odio', 'sexual', 'golpe', 'outro')),
+  details     text   check (char_length(details) <= 300),
+  created_at  timestamptz not null default now(),
+  check ((post_id is null) <> (comment_id is null))
+);
+create unique index if not exists content_reports_post_uq    on public.content_reports (reporter_id, post_id)    where post_id is not null;
+create unique index if not exists content_reports_comment_uq on public.content_reports (reporter_id, comment_id) where comment_id is not null;
+
+alter table public.content_reports enable row level security;
+drop policy if exists "reports: ver as minhas" on public.content_reports;
+create policy "reports: ver as minhas" on public.content_reports for select using (auth.uid() = reporter_id);
+grant select on public.content_reports to authenticated;
+grant all on public.content_reports to service_role;
+
+-- denuncia um post ('post') ou comentário ('comment'); 3 denúncias escondem
+create or replace function public.report_content(p_kind text, p_id bigint, p_reason text, p_details text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid    uuid := auth.uid();
+  author uuid;
+  total  int;
+begin
+  if uid is null then raise exception 'Entre na sua conta para denunciar.'; end if;
+
+  if p_kind = 'post' then
+    select user_id into author from posts where id = p_id;
+  elsif p_kind = 'comment' then
+    select user_id into author from post_comments where id = p_id;
+  else
+    raise exception 'Tipo inválido.';
+  end if;
+  if author is null then raise exception 'Este conteúdo não existe mais.'; end if;
+  if author = uid then raise exception 'Você não pode denunciar o próprio conteúdo.'; end if;
+
+  if p_kind = 'post' then
+    insert into content_reports (reporter_id, post_id, reason, details)
+    values (uid, p_id, p_reason, nullif(trim(p_details), ''))
+    on conflict do nothing;
+    select count(*) into total from content_reports where post_id = p_id;
+    if total >= 3 then update posts set hidden = true where id = p_id; end if;
+  else
+    insert into content_reports (reporter_id, comment_id, reason, details)
+    values (uid, p_id, p_reason, nullif(trim(p_details), ''))
+    on conflict do nothing;
+    select count(*) into total from content_reports where comment_id = p_id;
+    if total >= 3 then update post_comments set hidden = true where id = p_id; end if;
+  end if;
+end $$;
+grant execute on function public.report_content(text, bigint, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Bloqueios
+-- ---------------------------------------------------------------------
+create table if not exists public.user_blocks (
+  blocker_id uuid not null references public.profiles (id) on delete cascade,
+  blocked_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+alter table public.user_blocks enable row level security;
+drop policy if exists "blocks: ver os meus" on public.user_blocks;
+create policy "blocks: ver os meus" on public.user_blocks for select using (auth.uid() = blocker_id);
+drop policy if exists "blocks: bloquear" on public.user_blocks;
+create policy "blocks: bloquear" on public.user_blocks for insert with check (auth.uid() = blocker_id);
+drop policy if exists "blocks: desbloquear" on public.user_blocks;
+create policy "blocks: desbloquear" on public.user_blocks for delete using (auth.uid() = blocker_id);
+grant select, insert, delete on public.user_blocks to authenticated;
+grant all on public.user_blocks to service_role;
+
+-- ---------------------------------------------------------------------
+-- Limite de envio (contra spam e flood)
+-- ---------------------------------------------------------------------
+create or replace function public.rate_limit_posts()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from posts where user_id = new.user_id and created_at > now() - interval '10 minutes') >= 5 then
+    raise exception 'Calma, invocador: no máximo 5 posts a cada 10 minutos.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists posts_rate_limit on public.posts;
+create trigger posts_rate_limit before insert on public.posts
+  for each row execute function public.rate_limit_posts();
+
+create or replace function public.rate_limit_comments()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from post_comments where user_id = new.user_id and created_at > now() - interval '1 minute') >= 10 then
+    raise exception 'Calma, invocador: no máximo 10 comentários por minuto.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists comments_rate_limit on public.post_comments;
+create trigger comments_rate_limit before insert on public.post_comments
+  for each row execute function public.rate_limit_comments();

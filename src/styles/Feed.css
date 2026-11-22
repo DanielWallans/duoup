@@ -221,3 +221,78 @@
   .fd-previews, .fd-composer-bar { padding-left: 0; }
   .fd-preview { width: 72px; height: 72px; }
 }
+
+/* ---------- moderação: menu, denúncia ---------- */
+.fd-menu { position: relative; }
+.fd-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  background: rgba(9, 17, 31, 0.98);
+  border: 1px solid rgba(212, 175, 106, 0.3);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
+}
+.fd-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--mist);
+  font-size: 0.9rem;
+}
+.fd-menu-list button:hover, .fd-menu-list button:focus-visible { background: rgba(226, 85, 99, 0.12); color: #ffc4ca; }
+.fd-icon-btn svg { display: block; }
+
+.fd-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(3, 7, 14, 0.78);
+  backdrop-filter: blur(4px);
+}
+.fd-modal {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.6rem;
+}
+.fd-modal h3 { margin: 0; font-family: var(--font-display); color: var(--gold-bright); font-size: 1.4rem; }
+.fd-modal .fd-muted { margin: 0; }
+.fd-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.fd-reason {
+  padding: 0.65rem 0.7rem;
+  background: rgba(7, 13, 24, 0.7);
+  border: 1px solid rgba(140, 151, 170, 0.25);
+  color: var(--mist);
+  cursor: pointer;
+  font-size: 0.88rem;
+  text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.fd-reason:hover { border-color: rgba(212, 175, 106, 0.5); }
+.fd-reason.on { border-color: var(--ember); background: rgba(226, 85, 99, 0.14); color: #ffd5d9; }
+.fd-modal textarea {
+  resize: vertical;
+  padding: 0.7rem 0.8rem;
+  background: rgba(7, 13, 24, 0.7);
+  border: 1px solid rgba(140, 151, 170, 0.25);
+  color: var(--mist);
+  font: inherit;
+}
+.fd-modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; }
+.fd-link-btn { background: none; border: 0; color: var(--mist-dim); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 480px) { .fd-reasons { grid-template-columns: 1fr; } }

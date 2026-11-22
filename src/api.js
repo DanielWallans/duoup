@@ -406,3 +406,32 @@ export async function getPendingDuoReviews() {
 
 export const reviewDuo = (matchId, played, type = null) =>
   rpc('review_duo', { p_match: matchId, p_played: played, p_type: type });
+
+// ---------- Moderação (setup.sql, seção 8) ----------
+export const REPORT_REASONS = [
+  { id: 'spam', label: 'Spam ou propaganda' },
+  { id: 'ofensa', label: 'Ofensa ou assédio' },
+  { id: 'odio', label: 'Discurso de ódio' },
+  { id: 'sexual', label: 'Conteúdo sexual' },
+  { id: 'golpe', label: 'Golpe ou venda de conta' },
+  { id: 'outro', label: 'Outro motivo' },
+];
+
+export async function reportContent(kind, id, reason, details) {
+  await rpc('report_content', { p_kind: kind, p_id: id, p_reason: reason, p_details: details || null });
+}
+
+export async function getBlockedIds(myId) {
+  if (!myId) return new Set();
+  const rows = check(await supabase.from('user_blocks').select('blocked_id').eq('blocker_id', myId));
+  return new Set(rows.map((r) => r.blocked_id));
+}
+
+export async function blockUser(myId, targetId) {
+  const { error } = await supabase.from('user_blocks').insert({ blocker_id: myId, blocked_id: targetId });
+  if (error && error.code !== '23505') throw error;
+}
+
+export async function unblockUser(myId, targetId) {
+  check(await supabase.from('user_blocks').delete().match({ blocker_id: myId, blocked_id: targetId }));
+}
