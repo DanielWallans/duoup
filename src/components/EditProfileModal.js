@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Modal from 'react-modal';
 import IconSelectorModal from './IconSelectorModal'; // O seletor de ícones que criamos
 import { toast } from 'react-toastify';
-import { DEFAULT_AVATAR, riotAction } from '../api';
+import { DEFAULT_AVATAR, riotAction, getDDragonVersion } from '../api';
 import { supabase } from '../supabase';
 import '../styles/EditProfileModal.css';
 
@@ -87,9 +87,11 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
     setIsIconModalOpen(false);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    
+    let ddv = '15.1.1';
+    try { ddv = await getDDragonVersion(); } catch { /* usa a versão de reserva */ }
+
     const updatedChampions = champions
       .filter(champ => champ.name.trim() !== '')
       .map(champ => {
@@ -98,7 +100,7 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
           name: champ.name.trim(),
           masteryLevel: Number(champ.masteryLevel) || 0,
           masteryPoints: Number(champ.masteryPoints) || 0,
-          iconUrl: `https://ddragon.leagueoflegends.com/cdn/14.20.1/img/champion/${cleanName}.png`,
+          iconUrl: `https://ddragon.leagueoflegends.com/cdn/${ddv}/img/champion/${cleanName}.png`,
           splashUrl: `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${cleanName}_0.jpg`
         };
       });

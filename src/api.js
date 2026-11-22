@@ -16,7 +16,7 @@ let ddVersion = null;
 let championList = null;
 const championDetails = {};
 
-async function getDDragonVersion() {
+export async function getDDragonVersion() {
   if (!ddVersion) ddVersion = (await (await fetch(`${DDRAGON}/api/versions.json`)).json())[0];
   return ddVersion;
 }

@@ -9,6 +9,7 @@ import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
 import QueuePage from './pages/QueuePage';
 import LegalPage from './pages/LegalPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
 import DuoReviewPrompt from './components/DuoReviewPrompt';
@@ -49,6 +50,7 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
           element={<ProtectedRoute user={user}>{gated(<ProfilePage user={user} onProfileChange={refreshUser} />)}</ProtectedRoute>}
         />
         <Route path="/fila" element={<ProtectedRoute user={user}>{gated(<QueuePage user={user} />)}</ProtectedRoute>} />
+        <Route path="/nova-senha" element={gated(<ResetPasswordPage user={user} />)} />
         <Route path="/privacidade" element={gated(<LegalPage user={user} doc="privacidade" />)} />
         <Route path="/termos" element={gated(<LegalPage user={user} doc="termos" />)} />
         <Route path="/" element={<Navigate to="/home" />} />
@@ -79,7 +81,12 @@ function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => loadUser(data.session).finally(() => setLoading(false)));
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // Link de recuperação de senha: garante que a pessoa caia na tela de senha nova
+      if (event === 'PASSWORD_RECOVERY' && window.location.pathname !== '/nova-senha') {
+        window.location.replace('/nova-senha');
+        return;
+      }
       // Evita chamar o Supabase de dentro do callback (recomendação da lib)
       setTimeout(() => loadUser(session), 0);
     });

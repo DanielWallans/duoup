@@ -20,6 +20,35 @@ const ROLES = [
   { id: 'Support', label: 'Suporte' },
   { id: 'Fill', label: 'Qualquer' },
 ];
+// Pede permissão de notificação ao entrar na fila (o navegador exige um clique do usuário)
+const askNotificationPermission = () => {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  } catch { /* ignora */ }
+};
+
+// Toque curto de "duo encontrado" gerado com Web Audio, sem arquivo de som
+const playMatchSound = () => {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [[659, 0], [880, 0.16], [1175, 0.32]].forEach(([freq, at]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+      gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.45);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + at);
+      osc.stop(ctx.currentTime + at + 0.5);
+    });
+    setTimeout(() => ctx.close(), 1200);
+  } catch { /* sem áudio */ }
+};
+
 const roleLabel = (id) => ROLES.find((r) => r.id === id)?.label || id;
 
 const MOODS = [
@@ -323,6 +352,13 @@ const QueuePage = ({ user }) => {
 
   useEffect(() => { poll(); }, [poll]);
 
+  // abas em segundo plano têm timers desacelerados: ao voltar para a aba, consulta na hora
+  useEffect(() => {
+    const onVisible = () => { if (!document.hidden) poll(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [poll]);
+
   // enquanto estiver na fila ou com proposta, consulta a cada 3s
   useEffect(() => {
     if (!state || !['searching', 'matched'].includes(state.status)) return undefined;
@@ -330,10 +366,24 @@ const QueuePage = ({ user }) => {
     return () => clearInterval(t);
   }, [state, poll]);
 
-  // som e título da aba quando o duo aparece
+  // som, título piscando e notificação do navegador quando o duo aparece
   useEffect(() => {
-    if (state?.status !== 'matched') { document.title = 'DuoUp'; return; }
-    document.title = 'Duo encontrado | DuoUp';
+    if (state?.status !== 'matched') { document.title = 'DuoUp'; return undefined; }
+    playMatchSound();
+    let notif = null;
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        notif = new Notification('Duo encontrado!', { body: `Você tem ${ACCEPT_SECONDS} segundos para aceitar.`, icon: '/logo192.png', tag: 'duoup-match', requireInteraction: true });
+        notif.onclick = () => { window.focus(); notif.close(); };
+      } catch { /* alguns navegadores só permitem via service worker */ }
+    }
+    let on = true;
+    document.title = '⚔ Duo encontrado! | DuoUp';
+    const t = setInterval(() => {
+      on = !on;
+      document.title = on ? '⚔ Duo encontrado! | DuoUp' : `Aceite em até ${ACCEPT_SECONDS}s | DuoUp`;
+    }, 900);
+    return () => { clearInterval(t); document.title = 'DuoUp'; notif?.close(); };
   }, [state?.status]);
 
   const act = async (fn) => {
@@ -363,7 +413,7 @@ const QueuePage = ({ user }) => {
             ) : state.status === 'searching' || state.status === 'matched' ? (
               <QueueSearching key="searching" state={state} busy={busy} onLeave={() => act(queueLeave)} />
             ) : (
-              <QueueSetup key="setup" user={user} busy={busy} onJoin={(opts) => act(() => queueJoin(opts))} />
+              <QueueSetup key="setup" user={user} busy={busy} onJoin={(opts) => { askNotificationPermission(); act(() => queueJoin(opts)); }} />
             )}
           </AnimatePresence>
         )}

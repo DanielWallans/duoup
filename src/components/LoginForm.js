@@ -12,11 +12,26 @@ const LoginForm = () => {
   const [modoRegistro, setModoRegistro] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mensagem, setMensagem] = useState(null);
+  const [esqueci, setEsqueci] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMensagem(null);
+    if (esqueci) {
+      setLoading(true);
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/nova-senha` });
+        if (error) throw error;
+        setMensagem({ tipo: 'sucesso', texto: 'Se esse email tiver conta, enviamos um link para criar uma senha nova. Confira também o spam.' });
+      } catch (err) {
+        const msg = (err?.message || '').toLowerCase();
+        setMensagem({ tipo: 'erro', texto: msg.includes('rate') ? 'Muitas tentativas. Espere um minuto e tente de novo.' : 'Não foi possível enviar o email agora. Tente de novo.' });
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     if (modoRegistro && nickname.trim().length < 2) {
       setMensagem({ tipo: 'erro', texto: 'Escolha um nickname com pelo menos 2 caracteres.' });
       return;
@@ -64,6 +79,7 @@ const LoginForm = () => {
 
   const trocarModo = (registro) => {
     setModoRegistro(registro);
+    setEsqueci(false);
     setMensagem(null);
   };
 
@@ -93,7 +109,7 @@ const LoginForm = () => {
         ))}
       </div>
 
-      <p className="lf-hint">{modoRegistro ? 'Leva menos de um minuto. Depois é só entrar na fila.' : 'Bem-vindo de volta, invocador.'}</p>
+      <p className="lf-hint">{esqueci ? 'Informe o email da conta e enviaremos um link para criar uma senha nova.' : modoRegistro ?'Leva menos de um minuto. Depois é só entrar na fila.' : 'Bem-vindo de volta, invocador.'}</p>
 
       <AnimatePresence>
         {mensagem && (
@@ -108,14 +124,21 @@ const LoginForm = () => {
           {modoRegistro && campo('nickname', 'Nickname', { type: 'text', placeholder: 'Como te chamam no Rift', maxLength: 24, value: nickname, onChange: (e) => setNickname(e.target.value) }, true)}
         </AnimatePresence>
         {campo('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'voce@email.com', value: email, onChange: (e) => setEmail(e.target.value) })}
-        {campo('senha', 'Senha', { type: 'password', autoComplete: modoRegistro ? 'new-password' : 'current-password', placeholder: 'Mínimo de 6 caracteres', value: senha, onChange: (e) => setSenha(e.target.value) })}
+        <AnimatePresence initial={false}>
+          {!esqueci && campo('senha', 'Senha', { type: 'password', autoComplete: modoRegistro ? 'new-password' : 'current-password', placeholder: 'Mínimo de 6 caracteres', value: senha, onChange: (e) => setSenha(e.target.value) }, true)}
+        </AnimatePresence>
         <AnimatePresence initial={false}>
           {modoRegistro && campo('confirmSenha', 'Confirme a senha', { type: 'password', autoComplete: 'new-password', placeholder: 'Repita a senha', value: confirmSenha, onChange: (e) => setConfirmSenha(e.target.value) }, true)}
         </AnimatePresence>
 
         <motion.button type="submit" className="hx-button lf-submit" disabled={loading} layout>
-          {loading ? 'Conectando...' : (modoRegistro ? 'Criar conta' : 'Entrar')}
+          {loading ? 'Conectando...' : esqueci ? 'Enviar link' : (modoRegistro ? 'Criar conta' : 'Entrar')}
         </motion.button>
+        {!modoRegistro && (
+          <button type="button" className="lf-forgot" onClick={() => { setEsqueci(!esqueci); setMensagem(null); }}>
+            {esqueci ? 'Voltar para o login' : 'Esqueci minha senha'}
+          </button>
+        )}
         {modoRegistro && (
           <p className="lf-consent">
             Ao criar a conta, você concorda com os <Link to="/termos">Termos de Uso</Link> e a <Link to="/privacidade">Política de Privacidade</Link>.
