@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaCommentDots, FaBan } from 'react-icons/fa';
-import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFriendRequest, setBlocked as saveBlocked, DEFAULT_AVATAR } from '../api';
+import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaUserCheck, FaHourglassHalf, FaTimes, FaCommentDots, FaBan } from 'react-icons/fa';
+import {
+  getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, setBlocked as saveBlocked, DEFAULT_AVATAR,
+  sendFriendRequest, acceptFriendRequest, removeFriendship, getFriendshipStatus,
+} from '../api';
+import { supabase } from '../supabase';
 import useBlocked from '../useBlocked';
 import Header from '../components/Header';
 import { confirmDialog } from '../components/Dialog';
@@ -46,6 +50,21 @@ const ProfilePage = ({ user, onProfileChange }) => {
   const blockedIds = useBlocked(user?.uid);
   const isBlocked = !!userId && blockedIds.has(userId);
   const [blockBusy, setBlockBusy] = useState(false);
+  const [friendStatus, setFriendStatus] = useState(null); // none | sent | received | friends
+  const [friendBusy, setFriendBusy] = useState(false);
+
+  // situação da amizade, atualizada em tempo real quando o outro aceita, recusa ou pede
+  useEffect(() => {
+    if (!user?.uid || !userId || user.uid === userId) { setFriendStatus(null); return undefined; }
+    let alive = true;
+    const load = () => getFriendshipStatus(user.uid, userId).then((s) => { if (alive) setFriendStatus(s); }).catch(() => {});
+    load();
+    const channel = supabase
+      .channel(`friend-status-${user.uid}-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, load)
+      .subscribe();
+    return () => { alive = false; supabase.removeChannel(channel); };
+  }, [user?.uid, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -139,16 +158,66 @@ const ProfilePage = ({ user, onProfileChange }) => {
     }
   };
 
-  const handleAddFriend = async () => {
-    if (!user) return toast.error('Entre na sua conta para adicionar amigos.');
-    if (!userId || user.uid === userId) return;
+  // muda o botão na hora e desfaz se o servidor recusar
+  const friendAction = async (next, fn, okMsg) => {
+    const prev = friendStatus;
+    setFriendBusy(true);
+    setFriendStatus(next);
     try {
-      await sendFriendRequest(user.uid, userId);
-      toast.success('Pedido de amizade enviado.');
+      await fn();
+      if (okMsg) toast.success(okMsg);
     } catch (error) {
-      console.error('Erro ao adicionar amigo:', error);
-      toast.error(error.message || 'Não foi possível enviar o pedido.');
+      setFriendStatus(prev);
+      toast.error(error.message || 'Não foi possível atualizar a amizade.');
+    } finally {
+      setFriendBusy(false);
     }
+  };
+
+  const name = profileData?.nickname || 'este jogador';
+  const handleAddFriend = () => {
+    if (!user) return toast.error('Entre na sua conta para adicionar amigos.');
+    if (!userId || user.uid === userId) return undefined;
+    return friendAction('sent', () => sendFriendRequest(user.uid, userId), 'Pedido de amizade enviado.');
+  };
+  const handleCancelRequest = () => friendAction('none', () => removeFriendship(user.uid, userId), 'Pedido cancelado.');
+  const handleAcceptRequest = () => friendAction('friends', () => acceptFriendRequest(user.uid, userId), `Agora você e ${name} são amigos.`);
+  const handleDeclineRequest = () => friendAction('none', () => removeFriendship(user.uid, userId), 'Pedido recusado.');
+  const handleUnfriend = async () => {
+    const ok = await confirmDialog({
+      title: `Desfazer amizade com ${name}?`,
+      message: 'Vocês saem da lista de amigos um do outro e o chat privado fica fechado.',
+      confirmLabel: 'Desfazer amizade',
+      danger: true,
+    });
+    if (ok) friendAction('none', () => removeFriendship(user.uid, userId), 'Amizade desfeita.');
+  };
+
+  const friendButtons = () => {
+    if (isBlocked || !friendStatus) return null;
+    if (friendStatus === 'friends') {
+      return (
+        <button onClick={handleUnfriend} disabled={friendBusy} className="hx-button ghost pf-friend is-friend" title="Clique para desfazer a amizade">
+          <FaUserCheck /> <span className="pf-friend-label">Amigos</span><span className="pf-friend-hover">Desfazer amizade</span>
+        </button>
+      );
+    }
+    if (friendStatus === 'sent') {
+      return (
+        <button onClick={handleCancelRequest} disabled={friendBusy} className="hx-button ghost pf-friend is-sent" title="Clique para cancelar o pedido">
+          <FaHourglassHalf /> <span className="pf-friend-label">Pedido enviado</span><span className="pf-friend-hover">Cancelar pedido</span>
+        </button>
+      );
+    }
+    if (friendStatus === 'received') {
+      return (
+        <>
+          <button onClick={handleAcceptRequest} disabled={friendBusy} className="hx-button"><FaUserCheck /> Aceitar pedido</button>
+          <button onClick={handleDeclineRequest} disabled={friendBusy} className="hx-button ghost"><FaTimes /> Recusar</button>
+        </>
+      );
+    }
+    return <button onClick={handleAddFriend} disabled={friendBusy} className="hx-button"><FaUserPlus /> Adicionar amigo</button>;
   };
 
   if (loading || !profileData) {
@@ -247,7 +316,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
               <button onClick={() => setIsEditModalOpen(true)} className="hx-button"><FaEdit /> Editar perfil</button>
             ) : (
               <>
-                {!isBlocked && <button onClick={handleAddFriend} className="hx-button"><FaUserPlus /> Adicionar amigo</button>}
+                {friendButtons()}
                 {!isBlocked && <button onClick={() => setIsFeedbackModalOpen(true)} className="hx-button ghost"><FaCommentDots /> Avaliar</button>}
                 {user && (
                   <button onClick={toggleBlock} disabled={blockBusy} className={`hx-button ghost pf-block ${isBlocked ? 'is-blocked' : ''}`}>

@@ -35,7 +35,7 @@ const BlockedList = ({ myId }) => {
   const unblockEveryone = async () => {
     const ok = await confirmDialog({
       title: 'Desbloquear todos?',
-      message: `${list.length} ${list.length === 1 ? 'jogador volta' : 'jogadores voltam'} a aparecer na Taverna e podem cair com você na fila.`,
+      message: `${list.length} ${list.length === 1 ? 'jogador volta' : 'jogadores voltam'} a aparecer no Feed e podem cair com você na fila.`,
       confirmLabel: 'Desbloquear todos',
     });
     if (!ok) return;

@@ -99,3 +99,22 @@
 }
 .chat-window-messages .message.system { align-self: center; max-width: 90%; text-align: center; background: none; color: var(--mist-dim, #8c97aa); font-size: 0.85rem; font-style: italic; }
 .chat-window-input:disabled, .chat-window-send-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* conversa minimizada: só o cabeçalho fica na barra */
+.private-chat-window.minimized { height: auto; width: 240px; }
+.private-chat-window.minimized .chat-window-messages,
+.private-chat-window.minimized .chat-window-form { display: none; }
+.chat-window-header:focus-visible { outline: 1px solid var(--arcane); outline-offset: -2px; }
+.chat-unread {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ember);
+  border-radius: 9px;
+}
+.chat-window-actions { display: flex; gap: 0.6rem; }

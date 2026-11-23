@@ -57,7 +57,7 @@ Quando o duo é encontrado, os dois veem o card um do outro (elo, rotas, reputa�
 ### 3. Avaliação depois do duo
 15 minutos depois de um duo formado, cada jogador recebe um card: **"Como foi jogar com Fulano?"**. As opções são *Bom companheiro*, *Estratégico*, *Jogou muito*, *Tóxico* ou *AFK ou quitou*, além de *Não chegamos a jogar*. As respostas formam a **reputação** do perfil, que aparece para os próximos duos na fila. Cada pessoa tem uma avaliação por jogador, para ninguém inflar ou afundar a reputação de alguém sozinho.
 
-### 4. Taverna
+### 4. Feed
 O espaço social do DuoUp, com duas abas:
 
 - **Feed:** posts com texto e até 4 prints (colar com Ctrl+V, arrastar ou escolher o arquivo), curtidas, comentários e visualização em tela cheia. Os prints são comprimidos antes do envio. Posts novos aparecem em tempo real.
@@ -106,7 +106,7 @@ flowchart LR
 
 ```
 src/
-  pages/        Landing (login), Taverna, Fila de duo, Perfil
+  pages/        Landing (login), Feed, Fila de duo, Perfil
   components/   Nexus 3D, feed, painel Riot, seletor de fundo, avaliação, chats
   styles/       Um CSS por componente, com o tema em index.css
   api.js        Toda a comunicação com o Supabase

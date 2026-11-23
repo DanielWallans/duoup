@@ -66,7 +66,7 @@ const ModerationPage = ({ user }) => {
         <div className="mod-head">
           <div>
             <h1>Moderação</h1>
-            <p>Denúncias da Taverna. Com 3 denúncias o conteúdo já some sozinho; aqui você decide o que fica.</p>
+            <p>Denúncias do Feed. Com 3 denúncias o conteúdo já some sozinho; aqui você decide o que fica.</p>
           </div>
           <button className="hx-button ghost mod-refresh" onClick={load} disabled={reports === null}>
             <FaSyncAlt /> Atualizar
@@ -88,7 +88,7 @@ const ModerationPage = ({ user }) => {
         {reports === null && <p className="mod-empty">Carregando denúncias...</p>}
 
         {reports !== null && tab !== 'banned' && list.length === 0 && (
-          <p className="mod-empty">{tab === 'pending' ? 'Nenhuma denúncia pendente. A Taverna está em paz.' : 'Nada escondido no momento.'}</p>
+          <p className="mod-empty">{tab === 'pending' ? 'Nenhuma denúncia pendente. O Feed está em paz.' : 'Nada escondido no momento.'}</p>
         )}
 
         {tab !== 'banned' && list.map((r) => {

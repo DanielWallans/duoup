@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FaTimes, FaMinus, FaPaperPlane } from 'react-icons/fa';
+import { FaTimes, FaMinus, FaPaperPlane, FaWindowMaximize } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
 import { getPrivateMessages, sendPrivateMessage, DEFAULT_AVATAR } from '../api';
@@ -9,6 +9,10 @@ import '../styles/PrivateChatWindow.css';
 const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
+  const [minimized, setMinimized] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const minimizedRef = useRef(false);
+  minimizedRef.current = minimized;
   const messagesEndRef = useRef(null);
   const myId = currentUser?.uid;
   const friendId = friend?.uid;
@@ -32,15 +36,23 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, (payload) => {
         const m = payload.new;
         const isThisChat = (m.sender_id === myId && m.recipient_id === friendId) || (m.sender_id === friendId && m.recipient_id === myId);
-        if (isThisChat) setMessages(prev => (prev.some(p => p.id === m.id) ? prev : [...prev, m]));
+        if (!isThisChat) return;
+        setMessages(prev => (prev.some(p => p.id === m.id) ? prev : [...prev, m]));
+        // minimizada: conta as mensagens novas do amigo para mostrar no cabeçalho
+        if (m.sender_id === friendId && minimizedRef.current) setUnread((n) => n + 1);
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [load, myId, friendId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (!minimized) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, minimized]);
+
+  const toggleMinimized = () => {
+    setMinimized((v) => !v);
+    setUnread(0);
+  };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -59,15 +71,26 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
   }
 
   return (
-    <div className="private-chat-window">
-      <div className="chat-window-header">
+    <div className={`private-chat-window ${minimized ? 'minimized' : ''}`}>
+      <div
+        className="chat-window-header"
+        onClick={toggleMinimized}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMinimized(); } }}
+        aria-expanded={!minimized}
+        aria-label={minimized ? `Abrir conversa com ${friend.nickname}` : `Minimizar conversa com ${friend.nickname}`}
+      >
         <div className="friend-info-header">
           <img src={friend.avatarImageUrl || DEFAULT_AVATAR} alt={friend.nickname} />
           <span>{friend.nickname}</span>
+          {minimized && unread > 0 && <span className="chat-unread">{unread > 9 ? '9+' : unread}</span>}
         </div>
         <div className="chat-window-actions">
-          <button><FaMinus /></button>
-          <button onClick={() => onClose(friend.uid)}><FaTimes /></button>
+          <button onClick={(e) => { e.stopPropagation(); toggleMinimized(); }} aria-label={minimized ? 'Abrir conversa' : 'Minimizar conversa'} title={minimized ? 'Abrir' : 'Minimizar'}>
+            {minimized ? <FaWindowMaximize /> : <FaMinus />}
+          </button>
+          <button onClick={(e) => { e.stopPropagation(); onClose(friend.uid); }} aria-label="Fechar conversa" title="Fechar"><FaTimes /></button>
         </div>
       </div>
       <div className="chat-window-messages">

@@ -137,7 +137,7 @@ const HomePage = ({ user }) => {
           </div>
         </div>
         <section className="taverna-center">
-        <div className="taverna-tabs" role="tablist" aria-label="Taverna">
+        <div className="taverna-tabs" role="tablist" aria-label="Feed e chat geral">
           {[['feed', 'Feed'], ['chat', 'Chat geral']].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
               {label}

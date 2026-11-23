@@ -263,3 +263,16 @@
 .pf-block.is-blocked { opacity: 1; color: #ffc4ca; border-color: var(--ember); }
 
 .pf-history { margin-top: 2.5rem; }
+
+/* botão de amizade: "Amigos" / "Pedido enviado" troca para a ação ao passar o mouse */
+.pf-friend .pf-friend-hover { display: none; }
+.pf-friend:hover .pf-friend-label, .pf-friend:focus-visible .pf-friend-label { display: none; }
+.pf-friend:hover .pf-friend-hover, .pf-friend:focus-visible .pf-friend-hover { display: inline; }
+.pf-friend.is-friend { color: var(--victory); box-shadow: inset 0 0 0 1px rgba(95, 211, 154, 0.55); }
+.pf-friend.is-sent { color: var(--gold-bright); box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.55); }
+.pf-friend.is-friend:hover, .pf-friend.is-sent:hover { color: var(--ember); box-shadow: inset 0 0 0 1px rgba(226, 85, 99, 0.6); }
+@media (hover: none) {
+  /* no celular não existe hover: mostra o estado e o toque abre a ação */
+  .pf-friend .pf-friend-label { display: inline !important; }
+  .pf-friend .pf-friend-hover { display: none !important; }
+}

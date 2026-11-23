@@ -318,7 +318,7 @@ export async function getMatchWithOpponent(matchId, myId) {
   };
 }
 
-// ---------- Feed da Taverna (supabase/feed.sql) ----------
+// ---------- Feed (supabase/feed.sql) ----------
 const POST_BUCKET = 'post-images';
 export const FEED_PAGE = 12;
 
@@ -591,4 +591,18 @@ export async function searchPlayers(term, limit = 8) {
       ...miniProfile(r),
       riotId: r.riot_verified && r.riot_game_name ? `${r.riot_game_name}#${r.riot_tag_line}` : null,
     }));
+}
+
+// situação da amizade com outro jogador:
+// 'none' | 'sent' (eu pedi, esperando) | 'received' (me pediu) | 'friends'
+export async function getFriendshipStatus(myId, otherId) {
+  const rows = check(await supabase
+    .from('friendships')
+    .select('requester_id, addressee_id, status')
+    .or(`and(requester_id.eq.${myId},addressee_id.eq.${otherId}),and(requester_id.eq.${otherId},addressee_id.eq.${myId})`)
+    .limit(1));
+  const r = rows[0];
+  if (!r) return 'none';
+  if (r.status === 'accepted') return 'friends';
+  return r.requester_id === myId ? 'sent' : 'received';
 }

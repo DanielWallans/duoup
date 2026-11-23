@@ -38,8 +38,8 @@ const FEATURES = [
   },
   {
     icon: <FaBeer />,
-    title: 'Taverna',
-    text: 'Feed para postar prints, aquela jogada absurda ou chamar a galera. Tem curtidas, comentários e um chat geral em tempo real.',
+    title: 'Feed',
+    text: 'Lugar para postar prints, aquela jogada absurda ou chamar a galera. Tem curtidas, comentários e um chat geral em tempo real.',
   },
   {
     icon: <FaShieldAlt />,
@@ -50,7 +50,7 @@ const FEATURES = [
 
 const FAQ = [
   ['O DuoUp é gratuito?', 'Sim. Basta criar uma conta com email e senha.'],
-  ['Preciso vincular minha conta Riot?', 'Para entrar na fila, sim: é assim que garantimos que o elo e as partidas de todo mundo são reais. Para ler a Taverna, não.'],
+  ['Preciso vincular minha conta Riot?', 'Para entrar na fila, sim: é assim que garantimos que o elo e as partidas de todo mundo são reais. Para ler o Feed, não.'],
   ['Vocês pedem a senha da minha conta do LoL?', 'Nunca. A verificação é só trocar o ícone de invocador, e os dados vêm da API pública da Riot.'],
   ['Funciona em qual servidor?', 'Por enquanto só no servidor brasileiro (BR1).'],
   ['O DuoUp é da Riot Games?', 'Não. É um projeto independente, que usa a API oficial da Riot dentro das regras dela.'],

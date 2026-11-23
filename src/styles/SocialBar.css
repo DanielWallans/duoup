@@ -96,3 +96,33 @@
 .chat-window-messages .message.received { background: #292a2c; align-self: flex-start; }
 .chat-window-messages .message.sent { background: var(--color-cyan); color: #010a13; align-self: flex-end; }
 .chat-window-input { border: none; border-top: 1px solid var(--color-gold-dark); background: var(--color-background); padding: 0.75rem; color: var(--color-text-light); outline: none; }
+/* aviso de pedido de amizade no botão, mesmo com o painel fechado */
+.friends-list-toggle { position: relative; }
+.friends-list-toggle.has-requests {
+  border-color: var(--arcane);
+  box-shadow: 0 0 0 0 rgba(79, 214, 227, 0.6);
+  animation: friends-pulse 2s ease-out infinite;
+}
+@keyframes friends-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(79, 214, 227, 0.55); }
+  70% { box-shadow: 0 0 0 10px rgba(79, 214, 227, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(79, 214, 227, 0); }
+}
+.friends-toggle-badge {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ember);
+  border-radius: 10px;
+}
+.friends-toggle-chevron { margin-left: auto; font-size: 0.8rem; opacity: 0.7; transition: transform 0.25s ease; }
+.friends-toggle-chevron.up { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .friends-list-toggle.has-requests { animation: none; }
+}

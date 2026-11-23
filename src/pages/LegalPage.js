@@ -50,7 +50,7 @@ const Privacy = () => (
     <h3>Gerados pelo uso</h3>
     <ul>
       <li>Duos propostos, aceitos ou recusados na fila.</li>
-      <li>Presença online: enquanto você está com a Taverna aberta, outros jogadores veem que você está online. Isso não é guardado depois que você sai.</li>
+      <li>Presença online: enquanto você está com o Feed aberto, outros jogadores veem que você está online. Isso não é guardado depois que você sai.</li>
       <li>Datas de criação de conta, posts e mensagens.</li>
     </ul>
 

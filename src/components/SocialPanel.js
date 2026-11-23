@@ -1,54 +1,28 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React from 'react';
+import { Link } from 'react-router-dom';
 import { FaCircle, FaCheck, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
-import { supabase } from '../supabase';
-import { getFriendships, acceptFriendRequest, removeFriendship, DEFAULT_AVATAR } from '../api';
+import { acceptFriendRequest, removeFriendship, DEFAULT_AVATAR } from '../api';
 import '../styles/SocialPanel.css';
 
-const SocialPanel = ({ user, onUserClick }) => {
-  const [activeTab, setActiveTab] = useState('friends');
-  const [friends, setFriends] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
+// A lista vem do SocialBar (que escuta as amizades em tempo real)
+const SocialPanel = ({ user, friends, requests, loading, tab, onTab, onChanged, onUserClick }) => {
+  const handleAccept = async (requester) => {
     try {
-      const data = await getFriendships(user.uid);
-      setFriends(data.friends);
-      setRequests(data.requests);
-    } catch (error) {
-      console.error('Erro ao buscar lista de amigos:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [user.uid]);
-
-  useEffect(() => {
-    load();
-    // Tempo real: qualquer mudança em amizades que eu possa ver recarrega a lista
-    const channel = supabase
-      .channel(`friendships-${user.uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, load)
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [load, user.uid]);
-
-  const handleAccept = async (requesterId) => {
-    try {
-      await acceptFriendRequest(user.uid, requesterId);
-      toast.success('Pedido de amizade aceito!');
-      load();
+      await acceptFriendRequest(user.uid, requester.uid);
+      toast.success(`Agora você e ${requester.nickname} são amigos.`);
+      onChanged();
     } catch (error) {
       console.error('Erro ao aceitar amizade:', error);
       toast.error('Não foi possível aceitar o pedido.');
     }
   };
 
-  const handleDecline = async (requesterId) => {
+  const handleDecline = async (requester) => {
     try {
-      await removeFriendship(user.uid, requesterId);
+      await removeFriendship(user.uid, requester.uid);
       toast.info('Pedido de amizade recusado.');
-      load();
+      onChanged();
     } catch (error) {
       console.error('Erro ao recusar amizade:', error);
       toast.error('Não foi possível recusar o pedido.');
@@ -58,10 +32,10 @@ const SocialPanel = ({ user, onUserClick }) => {
   return (
     <div className="social-panel-container">
       <div className="panel-tabs">
-        <button className={`tab-button ${activeTab === 'friends' ? 'active' : ''}`} onClick={() => setActiveTab('friends')}>
+        <button className={`tab-button ${tab === 'friends' ? 'active' : ''}`} onClick={() => onTab('friends')}>
           Amigos ({friends.length})
         </button>
-        <button className={`tab-button ${activeTab === 'requests' ? 'active' : ''}`} onClick={() => setActiveTab('requests')}>
+        <button className={`tab-button ${tab === 'requests' ? 'active' : ''} ${requests.length ? 'has-requests' : ''}`} onClick={() => onTab('requests')}>
           Pedidos
           {requests.length > 0 && <span className="notification-badge">{requests.length}</span>}
         </button>
@@ -70,10 +44,15 @@ const SocialPanel = ({ user, onUserClick }) => {
       <div className="panel-content">
         {loading ? <p className="empty-list-text">Carregando...</p> : (
           <>
-            {activeTab === 'friends' && (
+            {tab === 'friends' && (
               <div className="panel-user-list">
+                {requests.length > 0 && (
+                  <button className="panel-requests-alert" onClick={() => onTab('requests')}>
+                    {requests.length === 1 ? `${requests[0].nickname} quer ser seu amigo` : `${requests.length} pedidos de amizade esperando`}
+                  </button>
+                )}
                 {friends.length === 0 ? (<p className="empty-list-text">Você ainda não tem amigos.</p>) : (
-                  friends.map(friend => (
+                  friends.map((friend) => (
                     <div className="panel-user-item" key={friend.uid} onClick={() => onUserClick(friend)}>
                       <img src={friend.avatarImageUrl || DEFAULT_AVATAR} alt={friend.nickname} />
                       <div className="panel-user-info">
@@ -85,16 +64,18 @@ const SocialPanel = ({ user, onUserClick }) => {
                 )}
               </div>
             )}
-            {activeTab === 'requests' && (
+            {tab === 'requests' && (
               <div className="panel-user-list">
                 {requests.length === 0 ? (<p className="empty-list-text">Nenhum pedido de amizade.</p>) : (
-                  requests.map(request => (
+                  requests.map((request) => (
                     <div className="panel-user-item request" key={request.uid}>
-                      <img src={request.avatarImageUrl || DEFAULT_AVATAR} alt={request.nickname} />
-                      <div className="panel-user-info"><span>{request.nickname}</span></div>
+                      <Link to={`/profile/${request.uid}`} className="panel-request-person">
+                        <img src={request.avatarImageUrl || DEFAULT_AVATAR} alt={request.nickname} />
+                        <div className="panel-user-info"><span>{request.nickname}</span></div>
+                      </Link>
                       <div className="request-actions">
-                        <button className="request-button accept" onClick={() => handleAccept(request.uid)}><FaCheck /></button>
-                        <button className="request-button decline" onClick={() => handleDecline(request.uid)}><FaTimes /></button>
+                        <button className="request-button accept" onClick={() => handleAccept(request)} aria-label={`Aceitar ${request.nickname}`} title="Aceitar"><FaCheck /></button>
+                        <button className="request-button decline" onClick={() => handleDecline(request)} aria-label={`Recusar ${request.nickname}`} title="Recusar"><FaTimes /></button>
                       </div>
                     </div>
                   ))

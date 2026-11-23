@@ -20,7 +20,7 @@ const Header = ({ user }) => {
     navigate('/login');
   };
 
-  const links = [{ to: '/home', label: 'Taverna' }];
+  const links = [{ to: '/home', label: 'Feed' }];
   if (user) {
     links.push({ to: '/fila', label: 'Fila de duo' });
     links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });

@@ -50,7 +50,7 @@ const ReportDialog = ({ target, onClose }) => {
     setSending(true);
     try {
       await reportContent(target.kind, target.id, reason, details);
-      toast.success('Denúncia enviada. Obrigado por manter a Taverna limpa.');
+      toast.success('Denúncia enviada. Obrigado por manter o Feed limpo.');
       onClose();
     } catch (err) {
       toast.error(err.message || 'Não foi possível enviar a denúncia.');
@@ -73,7 +73,7 @@ const ReportDialog = ({ target, onClose }) => {
         transition={{ duration: 0.3, ease: EASE }}
       >
         <h3 id="fd-report-title">Denunciar {target.kind === 'post' ? 'post' : 'comentário'}</h3>
-        <p className="fd-muted">Com 3 denúncias de pessoas diferentes, o conteúdo sai da Taverna.</p>
+        <p className="fd-muted">Com 3 denúncias de pessoas diferentes, o conteúdo sai do Feed.</p>
         <div className="fd-reasons" role="radiogroup">
           {REPORT_REASONS.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className={`fd-reason ${reason === r.id ? 'on' : ''}`} onClick={() => setReason(r.id)}>
@@ -344,7 +344,7 @@ const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, o
   };
 
   const remove = async () => {
-    if (!(await confirmDialog({ title: 'Apagar este post?', message: 'O post, as curtidas e os comentários somem da Taverna.', confirmLabel: 'Apagar', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Apagar este post?', message: 'O post, as curtidas e os comentários somem do Feed.', confirmLabel: 'Apagar', danger: true }))) return;
     try { await deletePost(post.id); onDeleted(post.id); } catch { toast.error('Não foi possível apagar o post.'); }
   };
 
@@ -488,7 +488,7 @@ const Feed = ({ user }) => {
   return (
     <div className="fd">
       {user ? <Composer user={user} onPosted={loadFirst} /> : (
-        <div className="fd-guest"><Link to="/login" className="hx-button">Entre para postar na Taverna</Link></div>
+        <div className="fd-guest"><Link to="/login" className="hx-button">Entre para postar no Feed</Link></div>
       )}
 
       <AnimatePresence>
@@ -504,7 +504,7 @@ const Feed = ({ user }) => {
       ) : visiblePosts.length === 0 ? (
         <div className="fd-empty">
           <span className="fd-empty-mark" aria-hidden="true" />
-          <h3>A Taverna está em silêncio</h3>
+          <h3>O Feed está em silêncio</h3>
           <p>Seja o primeiro: poste um print da sua melhor jogada ou chame a galera para um duo.</p>
           <div className="fd-empty-ideas">
             <span><FaCamera /> O pentakill de ontem</span>
@@ -524,7 +524,7 @@ const Feed = ({ user }) => {
       {posts?.length > 0 && hasMore && (
         <button className="fd-more" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Carregando' : 'Ver posts anteriores'}</button>
       )}
-      {posts?.length > 0 && !hasMore && <p className="fd-end">Você chegou ao começo da Taverna.</p>}
+      {posts?.length > 0 && !hasMore && <p className="fd-end">Você chegou ao começo do Feed.</p>}
 
       <AnimatePresence>{reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}</AnimatePresence>
     </div>
