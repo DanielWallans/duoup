@@ -1,0 +1,17 @@
+.crash {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--abyss);
+}
+.crash-box {
+  width: min(460px, 100%);
+  padding: 2.2rem 1.6rem 1.8rem;
+  text-align: center;
+  color: var(--mist);
+}
+.crash-box h1 { margin: 1rem 0 0; font-family: var(--font-display); font-weight: 400; font-size: 1.7rem; color: #fff8e6; }
+.crash-box p { margin: 0.7rem 0 0; color: var(--mist-dim); line-height: 1.55; }
+.crash-actions { display: flex; gap: 0.7rem; justify-content: center; flex-wrap: wrap; margin-top: 1.5rem; }
+.crash-actions .hx-button { text-decoration: none; }

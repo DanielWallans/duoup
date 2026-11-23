@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './supabase';
 import { getProfile, isAdmin } from './api';
+import { setSentryUser } from './sentry';
 
 // Páginas e Componentes
 import LandingPage from './pages/LandingPage';
@@ -71,6 +72,7 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   const loadUser = useCallback(async (session) => {
+    setSentryUser(session?.user?.id || null);
     if (!session?.user) {
       setUser(null);
       return;

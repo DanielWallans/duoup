@@ -1,0 +1,86 @@
+// Monitoramento de erros com o Sentry.
+// Só liga quando REACT_APP_SENTRY_DSN está configurado (na Vercel e, se quiser, no .env.local).
+// A biblioteca é carregada à parte, depois da página abrir, para não pesar no carregamento.
+// Sem o DSN, nada é baixado nem enviado.
+import React from 'react';
+
+const dsn = process.env.REACT_APP_SENTRY_DSN;
+export const sentryEnabled = !!dsn;
+
+let sentry = null;            // módulo carregado
+let pendingUser;              // usuário definido antes do módulo chegar
+const pendingErrors = [];     // erros capturados antes do módulo chegar
+
+// tira e-mails e tokens de qualquer texto antes de enviar
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
+const TOKEN = /(access_token|refresh_token|apikey|token)=[^&\s]+/gi;
+const scrub = (text) => (typeof text === 'string' ? text.replace(EMAIL, '[email]').replace(TOKEN, '$1=[removido]') : text);
+
+export function initSentry() {
+  if (!dsn) return;
+  import('./sentryClient').then((S) => {
+    S.init({
+      dsn,
+      environment: process.env.REACT_APP_VERCEL_ENV || process.env.NODE_ENV,
+      release: process.env.REACT_APP_VERCEL_GIT_COMMIT_SHA || undefined,
+      sendDefaultPii: false,
+      // ruídos comuns do navegador que não são erro do DuoUp
+      ignoreErrors: [
+        'ResizeObserver loop limit exceeded',
+        'ResizeObserver loop completed with undelivered notifications',
+        'Non-Error promise rejection captured',
+        /Loading chunk \d+ failed/,
+        'AbortError',
+      ],
+      denyUrls: [/extensions\//i, /^chrome:\/\//i, /^chrome-extension:\/\//i, /^moz-extension:\/\//i],
+      beforeSend(event) {
+        if (event.message) event.message = scrub(event.message);
+        event.exception?.values?.forEach((v) => { v.value = scrub(v.value); });
+        if (event.request?.url) event.request.url = scrub(event.request.url);
+        if (event.user) event.user = { id: event.user.id }; // nunca e-mail nem IP
+        return event;
+      },
+      beforeBreadcrumb(crumb) {
+        if (crumb.message) crumb.message = scrub(crumb.message);
+        if (crumb.data?.url) crumb.data.url = scrub(crumb.data.url);
+        return crumb;
+      },
+    });
+    sentry = S;
+    if (pendingUser !== undefined) S.setUser(pendingUser);
+    pendingErrors.splice(0).forEach(([err, ctx]) => S.captureException(err, ctx));
+  }).catch(() => { /* sem rede ou bloqueado por extensão: segue sem monitoramento */ });
+}
+
+// identifica só pelo id, para agrupar erros do mesmo jogador
+export function setSentryUser(uid) {
+  if (!dsn) return;
+  const u = uid ? { id: uid } : null;
+  if (sentry) sentry.setUser(u); else pendingUser = u;
+}
+
+export function captureError(err, ctx) {
+  if (!dsn) return;
+  if (sentry) sentry.captureException(err, ctx); else pendingErrors.push([err, ctx]);
+}
+
+// Se algo quebrar a tela, mostra o fallback no lugar da página em branco e registra o erro
+export class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error, info) {
+    captureError(error, { contexts: { react: { componentStack: info?.componentStack } } });
+  }
+
+  render() {
+    if (this.state.error) return this.props.fallback({ resetError: () => this.setState({ error: null }) });
+    return this.props.children;
+  }
+}
