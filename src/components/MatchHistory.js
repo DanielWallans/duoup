@@ -7,10 +7,20 @@ const EASE = [0.7, 0, 0.2, 1];
 const ROLE = { TOP: 'Topo', JUNGLE: 'Selva', MIDDLE: 'Meio', BOTTOM: 'Atirador', UTILITY: 'Suporte' };
 const RESULT = { W: 'Vitória', L: 'Derrota', R: 'Remake' };
 
+// ids de fila da Riot (queueId). 'solo'/'flex' vêm de históricos antigos
+const QUEUES = {
+  solo: 'Solo/Duo', flex: 'Flex',
+  420: 'Solo/Duo', 440: 'Flex', 400: 'Normal', 430: 'Normal', 490: 'Normal', 480: 'Swiftplay',
+  450: 'ARAM', 700: 'Clash', 720: 'Clash ARAM', 1700: 'Arena', 1710: 'Arena',
+  900: 'URF', 1010: 'URF', 1900: 'URF', 0: 'Personalizada',
+};
+const queueName = (q) => QUEUES[q] || 'Evento';
+const CLASH = new Set([700, 720]);
+
 const duration = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const kda = (m) => (m.deaths ? ((m.kills + m.assists) / m.deaths).toFixed(1) : 'Perfeito');
 
-// Últimas partidas ranqueadas, vindas da Riot no "Atualizar dados"
+// Últimas partidas (todas as filas), vindas da Riot no "Atualizar dados"
 const MatchHistory = ({ matches, isOwner }) => {
   if (!matches) {
     return (
@@ -19,7 +29,7 @@ const MatchHistory = ({ matches, isOwner }) => {
       </div>
     );
   }
-  if (!matches.length) return <div className="pf-empty">Nenhuma partida ranqueada recente.</div>;
+  if (!matches.length) return <div className="pf-empty">Nenhuma partida recente.</div>;
 
   const played = matches.filter((m) => m.result !== 'R');
   const wins = played.filter((m) => m.result === 'W').length;
@@ -43,7 +53,7 @@ const MatchHistory = ({ matches, isOwner }) => {
             <img className="mh-champ" src={m.championIcon} alt="" loading="lazy" />
             <div className="mh-main">
               <span className="mh-result">{RESULT[m.result]}</span>
-              <span className="mh-sub">{m.champion}{m.role && ROLE[m.role] ? ` · ${ROLE[m.role]}` : ''} · {m.queue === 'flex' ? 'Flex' : 'Solo/Duo'}</span>
+              <span className="mh-sub">{m.champion}{m.role && ROLE[m.role] ? ` · ${ROLE[m.role]}` : ''} · <span className={CLASH.has(m.queue) ? 'mh-clash' : undefined}>{queueName(m.queue)}</span></span>
             </div>
             <div className="mh-kda">
               <span>{m.kills} / <em>{m.deaths}</em> / {m.assists}</span>
