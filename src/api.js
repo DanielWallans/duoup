@@ -560,3 +560,35 @@ export async function getDuoHistory(limit = 20) {
 }
 
 export const getQueueStats = () => rpc('queue_stats');
+
+// ---------- Busca de jogadores (nickname ou Riot ID "Nome#TAG") ----------
+export async function searchPlayers(term, limit = 8) {
+  // tira caracteres que quebram o filtro do PostgREST e os curingas do ilike
+  const clean = (s) => s.replace(/[,()%_\*]/g, ' ').trim();
+  const [rawName, rawTag] = term.split('#');
+  const name = clean(rawName || '');
+  const tag = clean(rawTag || '');
+  if (name.length < 2 && !tag) return [];
+
+  let q = supabase
+    .from('profiles')
+    .select(`${MINI_PROFILE}, riot_game_name, riot_tag_line`)
+    .is('banned_at', null)
+    .limit(limit);
+  if (term.includes('#')) {
+    q = q.ilike('riot_game_name', `%${name}%`);
+    if (tag) q = q.ilike('riot_tag_line', `${tag}%`);
+  } else {
+    q = q.or(`nickname.ilike.%${name}%,riot_game_name.ilike.%${name}%`);
+  }
+  const rows = check(await q);
+  const lower = name.toLowerCase();
+  // quem começa com o texto digitado vem primeiro
+  const score = (r) => ((r.nickname || '').toLowerCase().startsWith(lower) || (r.riot_game_name || '').toLowerCase().startsWith(lower) ? 0 : 1);
+  return rows
+    .sort((a, b) => score(a) - score(b) || a.nickname.localeCompare(b.nickname, 'pt-BR'))
+    .map((r) => ({
+      ...miniProfile(r),
+      riotId: r.riot_verified && r.riot_game_name ? `${r.riot_game_name}#${r.riot_tag_line}` : null,
+    }));
+}

@@ -1,0 +1,89 @@
+.ps { position: relative; }
+
+.ps-toggle {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  font-size: 1rem;
+  color: var(--mist-dim);
+  background: rgba(11, 20, 36, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.25);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.ps-toggle:hover, .ps-toggle[aria-expanded='true'] { color: var(--gold-bright); }
+
+.ps-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 50;
+  width: min(380px, calc(100vw - 32px));
+  padding: 0.8rem;
+}
+
+.ps-field {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.8rem;
+  color: var(--mist-dim);
+  background: rgba(7, 13, 24, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.3);
+}
+.ps-field:focus-within { box-shadow: inset 0 0 0 1px var(--arcane); color: var(--arcane); }
+.ps-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.75rem 0;
+  border: 0;
+  outline: 0;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  color: var(--mist);
+  background: transparent;
+}
+.ps-field input::placeholder { color: var(--mist-dim); }
+
+.ps-hint { margin: 0.8rem 0.2rem 0.2rem; font-size: 0.88rem; color: var(--mist-dim); line-height: 1.45; }
+
+.ps-list { list-style: none; margin: 0.6rem 0 0; padding: 0; max-height: min(60vh, 420px); overflow-y: auto; }
+
+.ps-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.5rem;
+  border: 0;
+  text-align: left;
+  font-family: var(--font-ui);
+  color: var(--mist);
+  background: transparent;
+  cursor: pointer;
+}
+.ps-item.on { background: rgba(79, 214, 227, 0.08); box-shadow: inset 3px 0 0 var(--arcane); }
+.ps-item img {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.ps-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.ps-text strong {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+  color: var(--gold-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps-text small { font-size: 0.78rem; color: var(--mist-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-verified { flex-shrink: 0; font-size: 0.75rem; color: var(--arcane); }
+.ps-elo { flex-shrink: 0; font-size: 0.75rem; color: var(--arcane); white-space: nowrap; }
