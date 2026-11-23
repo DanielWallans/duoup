@@ -579,10 +579,10 @@ end $$;
 -- uma única nota não pese demais.
 -- ---------------------------------------------------------------------
 create or replace function public.reputation_score(target uuid)
-returns numeric language sql stable security definer set search_path = public as $
+returns numeric language sql stable security definer set search_path = public as $$
   select (count(*) filter (where type in ('bomCompanheiro', 'estrategico', 'jogouMuito')) + 2.0) / (count(*) + 4.0)
   from profile_feedback where to_id = target;
-$;
+$$;
 
 -- ---------------------------------------------------------------------
 -- Entrar na fila
