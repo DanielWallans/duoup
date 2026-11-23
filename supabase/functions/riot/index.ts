@@ -66,11 +66,13 @@ async function champions() {
 const mapRank = (e: any) => e && { tier: e.tier, rank: e.rank, lp: e.leaguePoints, wins: e.wins, losses: e.losses };
 
 async function collectRiotData(puuid: string) {
-  const [summoner, leagues, mastery, matchIds, champs] = await Promise.all([
+  const [summoner, leagues, mastery, rankedIds, allIds, champs] = await Promise.all([
     getSummoner(puuid),
     riot(PLATFORM, `/lol/league/v4/entries/by-puuid/${puuid}`),
     riot(PLATFORM, `/lol/champion-mastery/v4/champion-masteries/by-puuid/${puuid}`),
     riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?type=ranked&count=${RECENT_MATCHES}`),
+    // histórico do perfil: qualquer fila (Clash, normal, ARAM...)
+    riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?count=${RECENT_MATCHES}`),
     champions(),
   ]);
 
@@ -96,22 +98,28 @@ async function collectRiotData(puuid: string) {
     };
   });
 
-  // Últimas partidas ranqueadas: vitória/derrota e sequência atual
-  const matches = await Promise.all((matchIds ?? []).map((id: string) => riot(REGION, `/lol/match/v5/matches/${id}`)));
+  // Sequência (usada na fila) vem só das ranqueadas; o histórico mostra todas as filas.
+  // As duas listas costumam se repetir, então cada partida é buscada uma vez só.
+  const ids = [...new Set([...(allIds ?? []), ...(rankedIds ?? [])])];
+  const fetched = await Promise.all(ids.map((id: string) => riot(REGION, `/lol/match/v5/matches/${id}`)));
+  const matches = fetched.filter(Boolean).sort((a: any, b: any) => (b.info?.gameStartTimestamp ?? 0) - (a.info?.gameStartTimestamp ?? 0));
+  const allSet = new Set(allIds ?? []);
   const results: string[] = [];
   const history: any[] = []; // histórico exibido no perfil
   for (const m of matches) {
-    if (!m || ![RANKED_SOLO, RANKED_FLEX].includes(m.info?.queueId)) continue;
-    const me = m.info.participants.find((p: any) => p.puuid === puuid);
+    const me = m.info?.participants?.find((p: any) => p.puuid === puuid);
     if (!me) continue;
     const remake = !!me.gameEndedInEarlySurrender;
-    if (!remake) results.push(me.win ? 'W' : 'L');
+    const isRanked = [RANKED_SOLO, RANKED_FLEX].includes(m.info.queueId);
+    if (isRanked && !remake) results.push(me.win ? 'W' : 'L');
+    if (!allSet.has(m.metadata?.matchId)) continue; // ranqueada antiga: conta só para a sequência
     const c = champs.byKey[String(me.championId)] ?? { id: me.championName, name: me.championName };
-    const team = m.info.participants.filter((p: any) => p.teamId === me.teamId);
+    const sameTeam = (p: any) => (me.playerSubteamId ? p.playerSubteamId === me.playerSubteamId : p.teamId === me.teamId); // Arena usa subtimes
+    const team = m.info.participants.filter(sameTeam);
     const teamKills = team.reduce((a: number, p: any) => a + (p.kills ?? 0), 0);
     history.push({
       id: m.metadata?.matchId,
-      queue: m.info.queueId === RANKED_FLEX ? 'flex' : 'solo',
+      queue: m.info.queueId,
       result: remake ? 'R' : me.win ? 'W' : 'L',
       champion: c.name,
       championIcon: `https://ddragon.leagueoflegends.com/cdn/${champs.version}/img/champion/${c.id}.png`,
