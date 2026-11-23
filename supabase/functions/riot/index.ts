@@ -119,7 +119,6 @@ async function collectRiotData(puuid: string) {
   }
   const matches = fetched.filter(Boolean).sort((a: any, b: any) => (b.info?.gameStartTimestamp ?? 0) - (a.info?.gameStartTimestamp ?? 0));
   const allSet = new Set(allIds ?? []);
-  console.log("sync: filas recebidas", matches.map((m: any) => `${m.metadata?.matchId}:${m.info?.queueId}`).join(" "));
   const results: string[] = [];
   const history: any[] = []; // histórico exibido no perfil
   for (const m of matches) {
