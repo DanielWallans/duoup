@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
-import { FaHeart, FaRegHeart, FaRegComment, FaImage, FaTimes, FaTrash, FaChevronLeft, FaChevronRight, FaEllipsisH, FaFlag, FaBan } from 'react-icons/fa';
+import { FaHeart, FaRegHeart, FaRegComment, FaImage, FaTimes, FaTrash, FaChevronLeft, FaChevronRight, FaEllipsisH, FaFlag, FaBan, FaCamera, FaTools, FaCrosshairs } from 'react-icons/fa';
+import Burst from './Burst';
 import { supabase } from '../supabase';
 import {
   getFeed, getPost, createPost, deletePost, setLike, getComments, addComment, deleteComment,
@@ -372,12 +373,8 @@ const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, o
       <footer className="fd-actions">
         <button className={`fd-like ${post.liked ? 'on' : ''}`} onClick={toggleLike} aria-pressed={post.liked}>
           <span className="fd-heart">
-            {post.liked ? <FaHeart /> : <FaRegHeart />}
-            <AnimatePresence>
-              {burst > 0 && post.liked && (
-                <motion.i key={burst} className="fd-burst" initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 2.4, opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }} />
-              )}
-            </AnimatePresence>
+            {post.liked ? <FaHeart key={burst} className={burst ? 'icon-pop' : undefined} /> : <FaRegHeart />}
+            <Burst trigger={post.liked ? burst : 0} color="var(--ember)" />
           </span>
           {post.likes > 0 && post.likes}
         </button>
@@ -504,9 +501,9 @@ const Feed = ({ user }) => {
           <h3>A Taverna está em silêncio</h3>
           <p>Seja o primeiro: poste um print da sua melhor jogada ou chame a galera para um duo.</p>
           <div className="fd-empty-ideas">
-            <span>📸 O pentakill de ontem</span>
-            <span>🛠️ A build que salvou a partida</span>
-            <span>🎯 "Procuro suporte Ouro pra hoje à noite"</span>
+            <span><FaCamera /> O pentakill de ontem</span>
+            <span><FaTools /> A build que salvou a partida</span>
+            <span><FaCrosshairs /> "Procuro suporte Ouro pra hoje à noite"</span>
           </div>
           <Link to="/fila" className="hx-button ghost fd-empty-cta">Ou entre direto na fila de duo</Link>
         </div>

@@ -318,3 +318,6 @@
   border: 1px solid rgba(212, 175, 106, 0.18);
 }
 .fd-empty-cta { display: inline-block; margin-top: 1.8rem; text-decoration: none; }
+.fd-empty-ideas span { display: inline-flex; align-items: center; gap: 0.45rem; }
+.fd-empty-ideas svg { color: var(--arcane); flex-shrink: 0; }
+.fd-like.on .fd-heart svg.icon-pop { animation: icon-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }

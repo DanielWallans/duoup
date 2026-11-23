@@ -1,0 +1,39 @@
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.burst-ring {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--burst-color);
+  box-shadow: 0 0 12px var(--burst-color);
+}
+.burst-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 9px;
+  background: var(--burst-color);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  filter: drop-shadow(0 0 4px var(--burst-color));
+}
+.burst-dot.alt { background: var(--gold-bright); width: 6px; height: 7px; left: -3px; top: -3px; }
+
+/* "pulo" do ícone no momento da curtida */
+@keyframes icon-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.7); }
+  60% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.icon-pop { animation: icon-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }

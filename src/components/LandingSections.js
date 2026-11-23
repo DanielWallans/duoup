@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { FaLink, FaUsers, FaHandshake, FaCrosshairs, FaIdCard, FaBeer, FaShieldAlt, FaChevronDown } from 'react-icons/fa';
+import { FaLink, FaUsers, FaHandshake, FaCrosshairs, FaIdCard, FaBeer, FaShieldAlt, FaChevronDown, FaCheck } from 'react-icons/fa';
 import '../styles/LandingSections.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -92,10 +92,10 @@ const DuoDemo = () => (
       <span className="ls-demo-form"><i className="W">V</i><i className="W">V</i><i className="L">D</i><i className="W">V</i></span>
     </div>
     <ul className="ls-demo-why">
-      <li>Elo a uma divisão de distância</li>
-      <li>Selva e Meio se completam</li>
-      <li>Os dois em sequência de vitórias</li>
-      <li>92% recomendariam jogar de novo</li>
+      <li><FaCheck /> Elo a uma divisão de distância</li>
+      <li><FaCheck /> Selva e Meio se completam</li>
+      <li><FaCheck /> Os dois em sequência de vitórias</li>
+      <li><FaCheck /> 92% recomendariam jogar de novo</li>
     </ul>
   </div>
 );

@@ -393,10 +393,10 @@ const QueuePage = ({ user }) => {
       } catch { /* alguns navegadores só permitem via service worker */ }
     }
     let on = true;
-    document.title = '⚔ Duo encontrado! | DuoUp';
+    document.title = 'Duo encontrado! | DuoUp';
     const t = setInterval(() => {
       on = !on;
-      document.title = on ? '⚔ Duo encontrado! | DuoUp' : `Aceite em até ${ACCEPT_SECONDS}s | DuoUp`;
+      document.title = on ? 'Duo encontrado! | DuoUp' : `Aceite em até ${ACCEPT_SECONDS}s | DuoUp`;
     }, 900);
     return () => { clearInterval(t); document.title = 'DuoUp'; notif?.close(); };
   }, [state?.status]);
