@@ -118,3 +118,9 @@
   border-radius: 9px;
 }
 .chat-window-actions { display: flex; gap: 0.6rem; }
+
+@media (max-width: 760px) {
+  .private-chat-window.minimized { width: 100%; }
+  .chat-window-input { font-size: 16px; } /* evita o zoom automático do iPhone */
+  .chat-window-actions button { padding: 0.3rem; font-size: 1.1rem; }
+}

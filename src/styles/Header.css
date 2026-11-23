@@ -103,3 +103,25 @@
   .hx-brand .logo-word, .hx-user span { display: none; }
   .hx-nav-link { padding: 0 0.6rem; font-size: 0.9rem; }
 }
+
+/* ---------- celular ---------- */
+.hx-label-short { display: none; }
+@media (max-width: 760px) {
+  .hx-header { gap: 0.6rem; padding: 0 12px; }
+  .hx-label-long { display: none; }
+  .hx-label-short { display: inline; }
+  .hx-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .hx-nav::-webkit-scrollbar { display: none; }
+  .hx-nav-link { padding: 0 0.55rem; font-size: 0.9rem; white-space: nowrap; }
+  .hx-nav-mark { left: 0.3rem; right: 0.3rem; }
+  .hx-actions { gap: 0.4rem; flex-shrink: 0; }
+  .hx-user { padding: 0.2rem; }
+  .hx-user span { display: none; }
+  .hx-brand .logo-word { display: none; }
+}
+@media (max-width: 380px) {
+  .hx-nav-link { padding: 0 0.4rem; font-size: 0.85rem; }
+}
+@media (max-width: 760px) {
+  .hx-dropdown { position: fixed; top: 76px; left: auto; right: 12px; }
+}

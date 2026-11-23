@@ -87,3 +87,11 @@
 .ps-text small { font-size: 0.78rem; color: var(--mist-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-verified { flex-shrink: 0; font-size: 0.75rem; color: var(--arcane); }
 .ps-elo { flex-shrink: 0; font-size: 0.75rem; color: var(--arcane); white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .ps-panel { position: fixed; top: 76px; left: 12px; right: 12px; width: auto; }
+}
+@media (max-width: 760px) {
+  .ps-toggle { width: 38px; height: 38px; }
+  .ps-field input { font-size: 16px; } /* evita o zoom automático do iPhone */
+}

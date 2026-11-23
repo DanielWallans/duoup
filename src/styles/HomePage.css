@@ -147,7 +147,7 @@
 }
 
 .message-feed-terminal:empty::after {
-  content: 'A taverna está em silêncio. Mande a primeira mensagem e chame alguém para o duo.';
+  content: 'O chat geral está em silêncio. Mande a primeira mensagem e chame alguém para o duo.';
   margin: auto;
   max-width: 34ch;
   text-align: center;

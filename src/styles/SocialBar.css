@@ -126,3 +126,31 @@
 @media (prefers-reduced-motion: reduce) {
   .friends-list-toggle.has-requests { animation: none; }
 }
+
+/* ---------- celular: botão compacto, painel e conversa ocupando a largura ---------- */
+@media (max-width: 760px) {
+  .social-bar-container { right: 8px; left: auto; gap: 0; }
+  .friends-list-toggle { width: auto; padding: 0.55rem 0.8rem; font-size: 1rem; }
+  .friends-list-toggle > span:not(.friends-toggle-badge) { display: none; }
+  .friends-toggle-chevron { margin-left: 0.2rem; }
+  .friends-list-panel {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 46px;
+    width: auto;
+    height: min(60vh, 420px);
+  }
+  .private-chats-area {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 46px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  /* várias conversas: só a mais recente fica aberta, as outras minimizadas em cima */
+  .private-chats-area .private-chat-window { width: 100%; height: min(58vh, 420px); border-bottom: 1px solid var(--color-gold); border-radius: 8px; }
+  .private-chats-area .private-chat-window.minimized { height: auto; }
+}

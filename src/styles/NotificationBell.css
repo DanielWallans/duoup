@@ -106,3 +106,10 @@
 .nb-text { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.9rem; line-height: 1.35; }
 .nb-text strong { color: var(--gold-bright); }
 .nb-text small { color: var(--mist-dim); font-size: 0.76rem; }
+
+@media (max-width: 760px) {
+  .nb-panel { position: fixed; top: 76px; left: 12px; right: 12px; width: auto; }
+}
+@media (max-width: 760px) {
+  .nb-btn { width: 38px; height: 38px; }
+}

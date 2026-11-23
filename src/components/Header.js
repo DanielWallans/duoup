@@ -20,11 +20,12 @@ const Header = ({ user }) => {
     navigate('/login');
   };
 
-  const links = [{ to: '/home', label: 'Feed' }];
+  // short: rótulo usado em telas pequenas
+  const links = [{ to: '/home', label: 'Feed', short: 'Feed' }];
   if (user) {
-    links.push({ to: '/fila', label: 'Fila de duo' });
-    links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });
-    if (user.isAdmin) links.push({ to: '/moderacao', label: 'Moderação' });
+    links.push({ to: '/fila', label: 'Fila de duo', short: 'Fila' });
+    links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil', short: 'Perfil' });
+    if (user.isAdmin) links.push({ to: '/moderacao', label: 'Moderação', short: 'Mod' });
   }
 
   return (
@@ -34,11 +35,12 @@ const Header = ({ user }) => {
       </Link>
 
       <nav className="hx-nav" aria-label="Principal">
-        {links.map(({ to, label }) => {
+        {links.map(({ to, label, short }) => {
           const active = location.pathname === to;
           return (
-            <NavLink key={to} to={to} className={`hx-nav-link ${active ? 'active' : ''}`}>
-              {label}
+            <NavLink key={to} to={to} className={`hx-nav-link ${active ? 'active' : ''}`} aria-label={label}>
+              <span className="hx-label-long">{label}</span>
+              <span className="hx-label-short" aria-hidden="true">{short}</span>
               {active && <motion.span layoutId="hx-nav-mark" className="hx-nav-mark" />}
             </NavLink>
           );
