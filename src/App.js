@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './supabase';
-import { getProfile } from './api';
+import { getProfile, isAdmin } from './api';
 
 // Páginas e Componentes
 import LandingPage from './pages/LandingPage';
@@ -10,6 +10,7 @@ import ProfilePage from './pages/ProfilePage';
 import QueuePage from './pages/QueuePage';
 import LegalPage from './pages/LegalPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import ModerationPage from './pages/ModerationPage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
 import DuoReviewPrompt from './components/DuoReviewPrompt';
@@ -50,6 +51,10 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
           element={<ProtectedRoute user={user}>{gated(<ProfilePage user={user} onProfileChange={refreshUser} />)}</ProtectedRoute>}
         />
         <Route path="/fila" element={<ProtectedRoute user={user}>{gated(<QueuePage user={user} />)}</ProtectedRoute>} />
+        <Route
+          path="/moderacao"
+          element={<ProtectedRoute user={user}>{user?.isAdmin ? gated(<ModerationPage user={user} />) : <Navigate to="/home" replace />}</ProtectedRoute>}
+        />
         <Route path="/nova-senha" element={gated(<ResetPasswordPage user={user} />)} />
         <Route path="/privacidade" element={gated(<LegalPage user={user} doc="privacidade" />)} />
         <Route path="/termos" element={gated(<LegalPage user={user} doc="termos" />)} />
@@ -70,8 +75,8 @@ function App() {
       return;
     }
     try {
-      const profile = await getProfile(session.user.id);
-      setUser({ ...(profile || {}), uid: session.user.id, email: session.user.email });
+      const [profile, admin] = await Promise.all([getProfile(session.user.id), isAdmin()]);
+      setUser({ ...(profile || {}), uid: session.user.id, email: session.user.email, isAdmin: admin });
     } catch (err) {
       console.error('Erro ao carregar perfil:', err);
       setUser({ uid: session.user.id, email: session.user.email });

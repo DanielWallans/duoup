@@ -268,6 +268,40 @@ export const queuePoll = () => rpc('queue_poll');
 export const queueLeave = () => rpc('queue_leave');
 export const matchRespond = (matchId, accept) => rpc('match_respond', { p_match: matchId, p_accept: accept });
 
+// ---------- Painel de moderação (setup.sql, seção 9; só administradores) ----------
+const mapModUser = (u) => ({
+  uid: u.id,
+  nickname: u.nickname,
+  avatar: (u.riot_verified && u.profile_icon_id != null ? profileIconUrl(u.profile_icon_id) : u.avatar_url) || DEFAULT_AVATAR,
+  banned: u.banned ?? !!u.banned_at,
+  bannedAt: u.banned_at || null,
+});
+
+export async function isAdmin() {
+  try { return !!(await rpc('is_admin')); } catch { return false; }
+}
+
+export async function getModReports() {
+  return ((await rpc('mod_reports')) || []).map((r) => ({
+    kind: r.kind,
+    id: r.id,
+    postId: r.post_id,
+    body: r.body || '',
+    images: r.images || [],
+    hidden: !!r.hidden,
+    createdAt: r.created_at,
+    author: mapModUser(r.author),
+    count: r.count,
+    reasons: r.reasons || [],
+    details: r.details || [],
+    lastAt: r.last_at,
+  }));
+}
+export const getBannedUsers = async () => ((await rpc('mod_banned_users')) || []).map(mapModUser);
+export const modSetHidden = (kind, id, hidden) => rpc('mod_set_hidden', { p_kind: kind, p_id: id, p_hidden: hidden });
+export const modDismissReports = (kind, id) => rpc('mod_dismiss_reports', { p_kind: kind, p_id: id });
+export const modSetBanned = (userId, banned) => rpc('mod_set_banned', { p_user: userId, p_banned: banned });
+
 // proposta + perfil público do outro jogador
 export async function getMatchWithOpponent(matchId, myId) {
   const m = check(await supabase.from('duo_matches').select('*').eq('id', matchId).maybeSingle());

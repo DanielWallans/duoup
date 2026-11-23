@@ -16,6 +16,8 @@
 --   5. Fila de duo (matchmaking)
 --   6. Feed da Taverna (posts, curtidas, comentários e prints)
 --   7. Avaliação depois do duo
+--   8. Moderação: denúncias, bloqueios e limite de envio
+--   9. Painel de moderação (administradores e banimento)
 -- #####################################################################
 
 
@@ -1044,3 +1046,174 @@ create policy "dm: enviar para amigo" on public.private_messages
          or (b.blocker_id = recipient_id and b.blocked_id = sender_id)
     )
   );
+
+-- #####################################################################
+-- 9. Painel de moderação (só para administradores)
+--
+-- * A tabela "admins" diz quem modera. Ninguém entra nela pelo site:
+--   rode uma vez no SQL Editor, trocando pelo seu e-mail de login:
+--     insert into public.admins (user_id)
+--     select id from auth.users where email = 'SEU-EMAIL-AQUI'
+--     on conflict do nothing;
+-- * O painel /moderacao lista o que foi denunciado e deixa esconder,
+--   restaurar, descartar as denúncias e banir ou desbanir alguém.
+-- * Conta banida não posta, não comenta, não curte, não manda mensagem
+--   e não entra na fila.
+-- #####################################################################
+
+create table if not exists public.admins (
+  user_id    uuid primary key references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+-- sem policies: o site só consulta pela função is_admin()
+grant all on public.admins to service_role;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from admins where user_id = auth.uid());
+$$;
+grant execute on function public.is_admin() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Banimento
+-- ---------------------------------------------------------------------
+alter table public.profiles add column if not exists banned_at timestamptz;
+
+-- o jogador não consegue se desbanir editando o próprio perfil
+create or replace function public.protect_banned_at()
+returns trigger language plpgsql as $$
+begin
+  if auth.role() = 'authenticated' and coalesce(current_setting('duoup.mod', true), '') <> '1' then
+    new.banned_at := old.banned_at;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_protect_banned on public.profiles;
+create trigger profiles_protect_banned before update on public.profiles
+  for each row execute function public.protect_banned_at();
+
+-- barra conta banida em tudo que publica algo ou entra na fila
+create or replace function public.block_banned_users()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare author uuid;
+begin
+  if tg_table_name = 'private_messages' then
+    author := new.sender_id;
+  else
+    author := new.user_id;
+  end if;
+  if exists (select 1 from profiles where id = author and banned_at is not null) then
+    raise exception 'Sua conta foi suspensa pela moderação do DuoUp.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['posts','post_comments','post_likes','general_messages','message_reactions','private_messages','duo_queue'] loop
+    execute format('drop trigger if exists %I on public.%I', t || '_block_banned', t);
+    execute format('create trigger %I before insert on public.%I for each row execute function public.block_banned_users()', t || '_block_banned', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Funções do painel
+-- ---------------------------------------------------------------------
+create or replace function public.mod_require_admin()
+returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not exists (select 1 from admins where user_id = auth.uid()) then
+    raise exception 'Apenas a moderação pode fazer isso.';
+  end if;
+end $$;
+
+-- conteúdo denunciado, agrupado por post ou comentário, mais recente primeiro
+create or replace function public.mod_reports()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare result jsonb;
+begin
+  perform mod_require_admin();
+  select coalesce(jsonb_agg(item order by last_at desc), '[]'::jsonb) into result
+  from (
+    select max(r.created_at) as last_at, jsonb_build_object(
+      'kind',       case when r.post_id is not null then 'post' else 'comment' end,
+      'id',         coalesce(r.post_id, r.comment_id),
+      'post_id',    coalesce(r.post_id, c.post_id),
+      'body',       coalesce(p.body, c.body),
+      'images',     coalesce(to_jsonb(p.images), '[]'::jsonb),
+      'hidden',     coalesce(p.hidden, c.hidden),
+      'created_at', coalesce(p.created_at, c.created_at),
+      'author',     jsonb_build_object('id', a.id, 'nickname', a.nickname, 'avatar_url', a.avatar_url, 'profile_icon_id', a.profile_icon_id, 'riot_verified', a.riot_verified, 'banned', a.banned_at is not null),
+      'count',      count(*),
+      'reasons',    jsonb_agg(distinct r.reason),
+      'details',    coalesce(jsonb_agg(r.details) filter (where r.details is not null), '[]'::jsonb),
+      'last_at',    max(r.created_at)
+    ) as item
+    from content_reports r
+    left join posts p         on p.id = r.post_id
+    left join post_comments c on c.id = r.comment_id
+    join profiles a           on a.id = coalesce(p.user_id, c.user_id)
+    group by r.post_id, r.comment_id, c.post_id, p.body, c.body, p.images, p.hidden, c.hidden,
+             p.created_at, c.created_at, a.id, a.nickname, a.avatar_url, a.profile_icon_id, a.riot_verified, a.banned_at
+  ) s;
+  return result;
+end $$;
+
+-- contas banidas, para poder desbanir
+create or replace function public.mod_banned_users()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', id, 'nickname', nickname, 'avatar_url', avatar_url, 'profile_icon_id', profile_icon_id, 'riot_verified', riot_verified, 'banned_at', banned_at) order by banned_at desc)
+    from profiles where banned_at is not null
+  ), '[]'::jsonb);
+end $$;
+
+-- esconde ou restaura um post ou comentário
+create or replace function public.mod_set_hidden(p_kind text, p_id bigint, p_hidden boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  if p_kind = 'post' then
+    update posts set hidden = p_hidden where id = p_id;
+  elsif p_kind = 'comment' then
+    update post_comments set hidden = p_hidden where id = p_id;
+  else
+    raise exception 'Tipo inválido.';
+  end if;
+end $$;
+
+-- descarta as denúncias de um conteúdo (tira ele da lista)
+create or replace function public.mod_dismiss_reports(p_kind text, p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  if p_kind = 'post' then
+    delete from content_reports where post_id = p_id;
+  else
+    delete from content_reports where comment_id = p_id;
+  end if;
+end $$;
+
+-- bane ou desbane; ao banir, tira da fila
+create or replace function public.mod_set_banned(p_user uuid, p_banned boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  if p_user = auth.uid() then raise exception 'Você não pode banir a própria conta.'; end if;
+  perform set_config('duoup.mod', '1', true);
+  update profiles set banned_at = case when p_banned then now() else null end where id = p_user;
+  perform set_config('duoup.mod', '', true);
+  if p_banned then delete from duo_queue where user_id = p_user and status = 'searching'; end if;
+end $$;
+
+revoke execute on function public.mod_require_admin() from public, anon;
+grant execute on function public.mod_require_admin()                    to authenticated;
+grant execute on function public.mod_reports()                          to authenticated;
+grant execute on function public.mod_banned_users()                     to authenticated;
+grant execute on function public.mod_set_hidden(text, bigint, boolean)  to authenticated;
+grant execute on function public.mod_dismiss_reports(text, bigint)      to authenticated;
+grant execute on function public.mod_set_banned(uuid, boolean)          to authenticated;

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
 import { FaMicrophone, FaMicrophoneSlash, FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 import Header from '../components/Header';
+import { supabase } from '../supabase';
 import { queueJoin, queuePoll, queueLeave, matchRespond, getMatchWithOpponent, DEFAULT_AVATAR } from '../api';
 import '../styles/QueuePage.css';
 
@@ -374,7 +375,21 @@ const QueuePage = ({ user }) => {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [poll]);
 
-  // enquanto estiver na fila ou com proposta, consulta a cada 3s
+  // aviso em tempo real: quando um duo é criado, aceito ou recusado, o banco avisa na hora,
+  // mesmo com a aba escondida (o Chrome desacelera timers, mas não a conexão do Realtime)
+  const inQueue = !!state && ['searching', 'matched'].includes(state.status);
+  useEffect(() => {
+    if (!inQueue) return undefined;
+    const onChange = () => poll();
+    const channel = supabase
+      .channel(`queue-${user.uid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duo_matches', filter: `player_a=eq.${user.uid}` }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duo_matches', filter: `player_b=eq.${user.uid}` }, onChange)
+      .subscribe((status) => { if (status === 'SUBSCRIBED') poll(); });
+    return () => { supabase.removeChannel(channel); };
+  }, [inQueue, user.uid, poll]);
+
+  // reserva: se o Realtime cair, a consulta a cada 3s continua garantindo o duo
   useEffect(() => {
     if (!state || !['searching', 'matched'].includes(state.status)) return undefined;
     const t = setInterval(poll, 3000);

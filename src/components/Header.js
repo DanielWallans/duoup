@@ -22,6 +22,7 @@ const Header = ({ user }) => {
   if (user) {
     links.push({ to: '/fila', label: 'Fila de duo' });
     links.push({ to: `/profile/${user.uid}`, label: 'Meu perfil' });
+    if (user.isAdmin) links.push({ to: '/moderacao', label: 'Moderação' });
   }
 
   return (
