@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Header from '../components/Header';
 import ChatMessage from '../components/ChatMessage';
 import UserPopover from '../components/UserPopover';
@@ -17,6 +17,9 @@ const HomePage = ({ user }) => {
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [tab, setTab] = useState('feed');
+  const [searchParams] = useSearchParams();
+  const focusPost = searchParams.get('post');
+  useEffect(() => { if (focusPost) setTab('feed'); }, [focusPost]);
   const messageFeedRef = useRef(null);
   const [popover, setPopover] = useState({ visible: false, userData: null, position: { x: 0, y: 0 } });
   const [replyingTo, setReplyingTo] = useState(null);

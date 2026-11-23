@@ -8,8 +8,8 @@ import { getNotifications, markNotificationsRead, clearNotifications, timeAgo, D
 import '../styles/NotificationBell.css';
 
 const KINDS = {
-  like: { icon: <FaHeart />, text: 'curtiu seu post', to: () => '/home' },
-  comment: { icon: <FaComment />, text: 'comentou no seu post', to: () => '/home' },
+  like: { icon: <FaHeart />, text: 'curtiu seu post', to: (n) => (n.postId ? `/home?post=${n.postId}` : '/home') },
+  comment: { icon: <FaComment />, text: 'comentou no seu post', to: (n) => (n.postId ? `/home?post=${n.postId}` : '/home') },
   friend_request: { icon: <FaUserPlus />, text: 'quer ser seu amigo', to: (n) => `/profile/${n.actor?.uid}` },
   friend_accepted: { icon: <FaUserCheck />, text: 'aceitou seu pedido de amizade', to: (n) => `/profile/${n.actor?.uid}` },
   duo_formed: { icon: <FaUserFriends />, text: 'formou um duo com você', to: (n) => `/profile/${n.actor?.uid}` },

@@ -1357,6 +1357,34 @@ grant execute on function public.my_duo_history(int) to authenticated;
 -- ---------------------------------------------------------------------
 -- Estatísticas da fila
 -- ---------------------------------------------------------------------
+-- quanto cada jogador esperou até aparecer uma proposta de duo
+-- (gravado por gatilho quando a fila troca de 'searching' para 'matched')
+create table if not exists public.queue_waits (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  queue_type  text not null,
+  waited_secs int  not null check (waited_secs >= 0),
+  created_at  timestamptz not null default now()
+);
+create index if not exists queue_waits_recent_idx on public.queue_waits (created_at desc);
+alter table public.queue_waits enable row level security;
+-- sem policies: só o gatilho grava e só queue_stats() lê
+grant all on public.queue_waits to service_role;
+
+create or replace function public.record_queue_wait()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.status = 'searching' and new.status = 'matched' then
+    insert into queue_waits (user_id, queue_type, waited_secs)
+    values (new.user_id, new.queue_type, greatest(0, extract(epoch from now() - old.joined_at))::int);
+  end if;
+  return new;
+end $$;
+drop trigger if exists duo_queue_record_wait on public.duo_queue;
+create trigger duo_queue_record_wait after update on public.duo_queue
+  for each row execute function public.record_queue_wait();
+
+-- wait: mediana da espera nos últimos 7 dias, por modo (só com 3 ou mais amostras)
 create or replace function public.queue_stats()
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
@@ -1366,7 +1394,23 @@ returns jsonb language sql stable security definer set search_path = public as $
     ), '{}'::jsonb),
     'duos_24h', (select count(*) from duo_matches where status = 'accepted' and created_at > now() - interval '24 hours'),
     'duos_7d',  (select count(*) from duo_matches where status = 'accepted' and created_at > now() - interval '7 days'),
-    'my_duos',  (select count(*) from duo_matches where status = 'accepted' and auth.uid() in (player_a, player_b))
+    'my_duos',  (select count(*) from duo_matches where status = 'accepted' and auth.uid() in (player_a, player_b)),
+    'wait', coalesce((
+      select jsonb_object_agg(queue_type, secs)
+      from (
+        select queue_type, round(percentile_cont(0.5) within group (order by waited_secs))::int as secs
+        from queue_waits
+        where created_at > now() - interval '7 days'
+        group by queue_type
+        having count(*) >= 3
+      ) w
+    ), '{}'::jsonb),
+    'wait_all', (
+      select round(percentile_cont(0.5) within group (order by waited_secs))::int
+      from queue_waits
+      where created_at > now() - interval '7 days'
+      having count(*) >= 3
+    )
   );
 $$;
 grant execute on function public.queue_stats() to authenticated;

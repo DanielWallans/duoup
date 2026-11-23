@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
 import { FaHeart, FaRegHeart, FaRegComment, FaImage, FaTimes, FaTrash, FaChevronLeft, FaChevronRight, FaEllipsisH, FaFlag, FaBan, FaCamera, FaTools, FaCrosshairs } from 'react-icons/fa';
@@ -325,8 +325,8 @@ const Comments = ({ post, user, onCountChange, blocked, onReport }) => {
 };
 
 // ---------------------------------------------------------------- post
-const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, onBlock }) => {
-  const [showComments, setShowComments] = useState(false);
+const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, onBlock, openComments = false }) => {
+  const [showComments, setShowComments] = useState(openComments);
   const [lightbox, setLightbox] = useState(null);
   const [burst, setBurst] = useState(0);
 
@@ -410,6 +410,32 @@ const Feed = ({ user }) => {
   const blocked = useBlocked(myId);
   const [reporting, setReporting] = useState(null); // { kind, id }
 
+  // post aberto por uma notificação (/home?post=ID): aparece no topo com os comentários abertos
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusId = Number(searchParams.get('post')) || null;
+  const [focused, setFocused] = useState(undefined); // undefined = carregando, null = não existe mais
+  const focusRef = useRef(null);
+  useEffect(() => {
+    if (!focusId) { setFocused(undefined); return undefined; }
+    let alive = true;
+    setFocused(undefined);
+    getPost(focusId, myId)
+      .then((p) => { if (alive) setFocused(p || null); })
+      .catch(() => { if (alive) setFocused(null); });
+    return () => { alive = false; };
+  }, [focusId, myId]);
+  useEffect(() => {
+    if (focusId && focused !== undefined) focusRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focusId, focused]);
+  const closeFocus = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('post');
+    setSearchParams(next, { replace: true });
+  };
+  const updateFocused = useCallback((next) => {
+    setFocused((p) => (typeof next === 'function' ? next(p) : next));
+  }, []);
+
   const block = async (author) => {
     if (!author?.uid) return;
     const name = author.nickname || 'este jogador';
@@ -489,6 +515,30 @@ const Feed = ({ user }) => {
     <div className="fd">
       {user ? <Composer user={user} onPosted={loadFirst} /> : (
         <div className="fd-guest"><Link to="/login" className="hx-button">Entre para postar no Feed</Link></div>
+      )}
+
+      {focusId && (
+        <section className="fd-focus" ref={focusRef} aria-label="Post da notificação">
+          <div className="fd-focus-head">
+            <span>Post da notificação</span>
+            <button className="fd-focus-close" onClick={closeFocus}><FaTimes /> Voltar ao Feed</button>
+          </div>
+          {focused === undefined && <div className="fd-skeleton" />}
+          {focused === null && <p className="fd-focus-gone">Este post foi apagado ou não está mais disponível.</p>}
+          {focused && (
+            <PostCard
+              post={focused}
+              user={user}
+              index={0}
+              blocked={blocked}
+              onReport={setReporting}
+              onBlock={block}
+              onChange={updateFocused}
+              onDeleted={() => setFocused(null)}
+              openComments
+            />
+          )}
+        </section>
       )}
 
       <AnimatePresence>

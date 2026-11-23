@@ -336,3 +336,14 @@
 @media (max-width: 720px) {
   .qs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.qs-mode-meta { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
+.qs-mode-meta .qs-mode-live { margin-top: 0; }
+.qs-mode-wait {
+  padding: 0.1rem 0.4rem;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--arcane);
+  background: rgba(79, 214, 227, 0.1);
+}

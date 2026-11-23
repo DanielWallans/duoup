@@ -115,6 +115,8 @@ const QueueSetup = ({ user, onJoin, busy }) => {
     return () => { alive = false; clearInterval(t); };
   }, []);
   const totalInQueue = stats ? Object.values(stats.in_queue || {}).reduce((a, b) => a + b, 0) : 0;
+  // espera típica do modo escolhido; sem dados suficientes do modo, usa a geral
+  const modeWait = stats?.wait?.[queueType] ?? stats?.wait_all ?? null;
 
   return (
     <motion.form
@@ -139,7 +141,13 @@ const QueueSetup = ({ user, onJoin, busy }) => {
           <li><strong>{totalInQueue}</strong><span>{totalInQueue === 1 ? 'jogador na fila agora' : 'jogadores na fila agora'}</span></li>
           <li><strong>{stats.duos_24h}</strong><span>duos nas últimas 24 horas</span></li>
           <li><strong>{stats.duos_7d}</strong><span>duos nos últimos 7 dias</span></li>
-          <li><strong>{stats.my_duos}</strong><span>{stats.my_duos === 1 ? 'duo seu pelo DuoUp' : 'duos seus pelo DuoUp'}</span></li>
+          <li title="Metade dos jogadores recebeu uma proposta de duo em até esse tempo, nos últimos 7 dias.">
+            <strong>{modeWait != null ? `~${formatTimer(modeWait)}` : '—'}</strong>
+            <span>
+              {modeWait == null ? 'espera típica: poucos dados ainda'
+                : stats.wait?.[queueType] != null ? `espera típica no ${mode?.label}` : 'espera típica na fila'}
+            </span>
+          </li>
         </ul>
       )}
 
@@ -151,7 +159,12 @@ const QueueSetup = ({ user, onJoin, busy }) => {
               <button type="button" key={q.id} className={queueType === q.id ? 'on' : ''} onClick={() => setQueueType(q.id)}>
                 <strong>{q.label}</strong>
                 <span>{q.text}</span>
-                {stats?.in_queue?.[q.id] > 0 && <em className="qs-mode-live">{stats.in_queue[q.id]} na fila</em>}
+                {(stats?.in_queue?.[q.id] > 0 || stats?.wait?.[q.id] != null) && (
+                  <span className="qs-mode-meta">
+                    {stats.in_queue?.[q.id] > 0 && <em className="qs-mode-live">{stats.in_queue[q.id]} na fila</em>}
+                    {stats.wait?.[q.id] != null && <em className="qs-mode-wait">~{formatTimer(stats.wait[q.id])} de espera</em>}
+                  </span>
+                )}
               </button>
             ))}
           </div>
