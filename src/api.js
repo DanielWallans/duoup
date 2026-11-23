@@ -564,7 +564,7 @@ export const getQueueStats = () => rpc('queue_stats');
 // ---------- Busca de jogadores (nickname ou Riot ID "Nome#TAG") ----------
 export async function searchPlayers(term, limit = 8) {
   // tira caracteres que quebram o filtro do PostgREST e os curingas do ilike
-  const clean = (s) => s.replace(/[,()%_\*]/g, ' ').trim();
+  const clean = (s) => s.replace(/[,()%_*\\]/g, ' ').trim();
   const [rawName, rawTag] = term.split('#');
   const name = clean(rawName || '');
   const tag = clean(rawTag || '');
