@@ -6,6 +6,24 @@ import { riotAction, getRiotLinkRequest, profileIconUrl } from '../api';
 import '../styles/RiotLinkPanel.css';
 
 const EASE = [0.7, 0, 0.2, 1];
+const SYNC_COOLDOWN_S = 120; // mesmo intervalo da edge function riot
+
+// segundos que faltam para poder atualizar de novo (0 = liberado)
+const useCooldown = (syncedAt) => {
+  const left = () => (syncedAt ? Math.max(0, Math.ceil(SYNC_COOLDOWN_S - (Date.now() - new Date(syncedAt).getTime()) / 1000)) : 0);
+  const [secs, setSecs] = useState(left);
+  useEffect(() => {
+    setSecs(left());
+    const t = setInterval(() => {
+      const s = left();
+      setSecs(s);
+      if (s <= 0) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [syncedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  return secs;
+};
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 const timeAgo = (iso) => {
   if (!iso) return 'nunca';
@@ -21,6 +39,7 @@ const RiotLinkPanel = ({ user, riot, onChanged }) => {
   const [riotId, setRiotId] = useState('');
   const [pending, setPending] = useState(null); // { gameName, tagLine, expectedIcon }
   const [busy, setBusy] = useState(null);
+  const cooldown = useCooldown(riot?.syncedAt);
 
   useEffect(() => {
     if (riot) return;
@@ -98,8 +117,10 @@ const RiotLinkPanel = ({ user, riot, onChanged }) => {
         </p>
         <p className="pf-muted">Nível {riot.level ?? '?'} · atualizado {timeAgo(riot.syncedAt)}</p>
         <div className="riot-actions">
-          <button className="hx-button" onClick={sync} disabled={!!busy}>
-            <FaSyncAlt className={busy === 'sync' ? 'riot-spin' : ''} /> {busy === 'sync' ? 'Atualizando' : 'Atualizar dados'}
+          <button className={`hx-button riot-sync ${cooldown > 0 ? 'cooling' : ''}`} onClick={sync} disabled={!!busy || cooldown > 0} title={cooldown > 0 ? 'A Riot limita as consultas: dá para atualizar a cada 2 minutos.' : undefined}>
+            {cooldown > 0 && busy !== 'sync' && <span className="riot-cool-bar" style={{ transform: `scaleX(${cooldown / SYNC_COOLDOWN_S})` }} aria-hidden="true" />}
+            <FaSyncAlt className={busy === 'sync' ? 'riot-spin' : ''} />{' '}
+            {busy === 'sync' ? 'Atualizando' : cooldown > 0 ? <>Atualizar em <span className="riot-cool-time">{mmss(cooldown)}</span></> : 'Atualizar dados'}
           </button>
           <button className="riot-unlink" onClick={unlink} disabled={!!busy}><FaUnlink /> Desvincular</button>
         </div>

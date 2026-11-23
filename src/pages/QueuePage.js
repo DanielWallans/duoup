@@ -229,6 +229,20 @@ const QueueSearching = ({ state, onLeave, busy }) => {
 };
 
 // ---------------------------------------------------------------- card do outro jogador
+// selo de reputação: % de avaliações positivas depois dos duos
+const Reputation = ({ positive, total }) => {
+  if (!total) return <p className="qm-rep none">Ainda sem avaliações: seja o primeiro a avaliar depois do duo.</p>;
+  const pct = Math.round((positive / total) * 100);
+  const tier = total < 3 ? 'new' : pct >= 80 ? 'great' : pct >= 50 ? 'ok' : 'bad';
+  const label = { new: 'Poucas avaliações', great: 'Duo recomendado', ok: 'Avaliações mistas', bad: 'Avaliações ruins' }[tier];
+  return (
+    <div className={`qm-rep ${tier}`} role="img" aria-label={`${pct}% de avaliações positivas em ${total}`}>
+      <div className="qm-rep-bar"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: pct / 100 }} transition={{ duration: 0.9, ease: EASE, delay: 0.3 }} /></div>
+      <span><strong>{pct}%</strong> recomendariam · {label}</span>
+    </div>
+  );
+};
+
 const OpponentCard = ({ match }) => {
   const o = match.opponent;
   const fb = match.opponentFeedback || {};
@@ -244,8 +258,9 @@ const OpponentCard = ({ match }) => {
       <div className="qm-stats">
         <span><small>Elo</small>{match.queue_type === 'flex' ? o.eloFlex : o.eloSoloQ}</span>
         <span><small>Rotas</small>{[o.roles?.primary, o.roles?.secondary].filter(Boolean).map(roleLabel).join(' e ') || 'Não informou'}</span>
-        <span><small>Reputação</small>{total ? `${Math.round((positive / total) * 100)}% positiva` : 'Sem avaliações'}</span>
+        <span><small>Avaliações</small>{total || 'Nenhuma'}</span>
       </div>
+      <Reputation positive={positive} total={total} />
       {form?.results?.length > 0 && (
         <div className="qm-form">
           {form.results.map((r, i) => <i key={i} className={r}>{r === 'W' ? 'V' : 'D'}</i>)}

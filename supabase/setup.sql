@@ -556,6 +556,8 @@ begin
   order by
     ((p.recent_form ->> 'streakType') is not distinct from (me_prof.recent_form ->> 'streakType')) desc,
     (q.mood = me.mood) desc,
+    -- quem é bem avaliado depois dos duos sai na frente (seção 5b)
+    public.reputation_score(q.user_id) desc,
     abs(public.elo_score(case when q.queue_type = 'flex' then p.rank_flex else p.rank_solo end) - public.elo_score(me_rank)),
     q.joined_at
   limit 1
@@ -570,6 +572,17 @@ begin
   update duo_queue set status = 'matched', match_id = new_match where user_id in (p_user, cand);
   return new_match;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Reputação para a fila (5b): média suavizada das avaliações positivas.
+-- Começa em 0,5 e só se afasta disso com várias avaliações, para que
+-- uma única nota não pese demais.
+-- ---------------------------------------------------------------------
+create or replace function public.reputation_score(target uuid)
+returns numeric language sql stable security definer set search_path = public as $
+  select (count(*) filter (where type in ('bomCompanheiro', 'estrategico', 'jogouMuito')) + 2.0) / (count(*) + 4.0)
+  from profile_feedback where to_id = target;
+$;
 
 -- ---------------------------------------------------------------------
 -- Entrar na fila
