@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
 import { FaSyncAlt, FaCheck, FaUnlink } from 'react-icons/fa';
 import { riotAction, getRiotLinkRequest, profileIconUrl } from '../api';
+import { confirmDialog } from './Dialog';
 import '../styles/RiotLinkPanel.css';
 
 const EASE = [0.7, 0, 0.2, 1];
@@ -101,7 +102,12 @@ const RiotLinkPanel = ({ user, riot, onChanged }) => {
 
   const unlink = () =>
     run('unlink', async () => {
-      if (!window.confirm('Desvincular a conta Riot deste perfil?')) return;
+      if (!(await confirmDialog({
+        title: 'Desvincular a conta Riot?',
+        message: 'Elo, ícone, campeões e partidas saem do seu perfil. Para voltar, será preciso verificar a conta de novo.',
+        confirmLabel: 'Desvincular',
+        danger: true,
+      }))) return;
       await riotAction('unlink');
       toast.info('Conta Riot desvinculada.');
       await onChanged();

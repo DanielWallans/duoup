@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FaEyeSlash, FaEye, FaCheck, FaBan, FaUndo, FaSyncAlt, FaFlag } from 'react-icons/fa';
 import Header from '../components/Header';
+import { confirmDialog } from '../components/Dialog';
 import { getModReports, getBannedUsers, modSetHidden, modDismissReports, modSetBanned } from '../api';
 import '../styles/ModerationPage.css';
 
@@ -44,8 +45,13 @@ const ModerationPage = ({ user }) => {
     }
   };
 
-  const ban = (author, value) => {
-    if (value && !window.confirm(`Banir ${author.nickname}? A conta não poderá postar, comentar, mandar mensagem nem entrar na fila.`)) return;
+  const ban = async (author, value) => {
+    if (value && !(await confirmDialog({
+      title: `Banir ${author.nickname}?`,
+      message: 'A conta não poderá postar, comentar, curtir, mandar mensagem nem entrar na fila. Dá para desbanir depois.',
+      confirmLabel: 'Banir',
+      danger: true,
+    }))) return;
     run(`ban-${author.uid}`, () => modSetBanned(author.uid, value), value ? `${author.nickname} foi banido.` : `${author.nickname} foi desbanido.`);
   };
 

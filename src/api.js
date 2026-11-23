@@ -496,3 +496,67 @@ export async function setBlocked(myId, targetId, block) {
   blockedCache = { uid: myId, ids, loaded: true };
   emitBlocks();
 }
+
+// lista de bloqueados com o perfil de cada um (para desbloquear)
+const MINI_PROFILE = 'id, nickname, avatar_url, riot_verified, profile_icon_id, elo_solo, rank_solo';
+const miniProfile = (p) => (p ? mapProfile({ ...p, top_champions: [], top_mastery: [] }) : null);
+
+export async function getBlockedProfiles(myId) {
+  const rows = check(await supabase
+    .from('user_blocks')
+    .select(`blocked_id, created_at, profile:profiles!user_blocks_blocked_id_fkey(${MINI_PROFILE})`)
+    .eq('blocker_id', myId)
+    .order('created_at', { ascending: false }));
+  return rows.map((r) => ({ uid: r.blocked_id, blockedAt: r.created_at, profile: miniProfile(r.profile) }));
+}
+
+export async function unblockAll(myId) {
+  check(await supabase.from('user_blocks').delete().eq('blocker_id', myId));
+  blockedCache = { uid: myId, ids: new Set(), loaded: true };
+  emitBlocks();
+}
+
+// ---------- Notificações, histórico e estatísticas (setup.sql, seção 10) ----------
+export async function getNotifications(limit = 30) {
+  const rows = check(await supabase
+    .from('notifications')
+    .select(`id, kind, post_id, match_id, read_at, created_at, actor:profiles!notifications_actor_id_fkey(${MINI_PROFILE})`)
+    .order('created_at', { ascending: false })
+    .limit(limit));
+  return rows.map((n) => ({
+    id: n.id,
+    kind: n.kind,
+    postId: n.post_id,
+    matchId: n.match_id,
+    read: !!n.read_at,
+    createdAt: n.created_at,
+    actor: miniProfile(n.actor),
+  }));
+}
+export const markNotificationsRead = () => rpc('mark_notifications_read');
+export async function clearNotifications(myId) {
+  check(await supabase.from('notifications').delete().eq('user_id', myId));
+}
+
+export async function getDuoHistory(limit = 20) {
+  const rows = (await rpc('my_duo_history', { p_limit: limit })) || [];
+  const ids = [...new Set(rows.map((r) => r.partner_id))];
+  const profiles = ids.length
+    ? check(await supabase.from('profiles').select(MINI_PROFILE + ', riot_game_name, riot_tag_line').in('id', ids))
+    : [];
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  return rows.map((r) => {
+    const p = byId.get(r.partner_id);
+    return {
+      matchId: r.match_id,
+      queueType: r.queue_type,
+      matchedAt: r.matched_at,
+      played: r.played,
+      reviewType: r.review_type,
+      partner: miniProfile(p),
+      riotId: p?.riot_game_name ? `${p.riot_game_name}#${p.riot_tag_line}` : null,
+    };
+  });
+}
+
+export const getQueueStats = () => rpc('queue_stats');

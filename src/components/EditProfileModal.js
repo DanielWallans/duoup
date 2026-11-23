@@ -4,6 +4,7 @@ import IconSelectorModal from './IconSelectorModal'; // O seletor de ícones que
 import { toast } from 'react-toastify';
 import { DEFAULT_AVATAR, riotAction, getDDragonVersion } from '../api';
 import { supabase } from '../supabase';
+import { promptDialog } from './Dialog';
 import '../styles/EditProfileModal.css';
 
 Modal.setAppElement('#root');
@@ -15,7 +16,13 @@ const EditProfileModal = ({ isOpen, onRequestClose, userData, onSave, riotLinked
 
   // Exclusão definitiva: pede para digitar EXCLUIR antes de chamar o servidor
   const deleteAccount = async () => {
-    const typed = window.prompt('Isso apaga sua conta e todos os seus dados, sem volta.\nPara confirmar, digite EXCLUIR:');
+    const typed = await promptDialog({
+      title: 'Excluir conta',
+      message: 'Isso apaga sua conta e todos os seus dados, sem volta.\nPara confirmar, digite EXCLUIR.',
+      requireText: 'EXCLUIR',
+      confirmLabel: 'Excluir para sempre',
+      danger: true,
+    });
     if (typed?.trim().toUpperCase() !== 'EXCLUIR') return;
     setDeleting(true);
     try {

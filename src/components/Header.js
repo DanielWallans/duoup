@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaSignOutAlt } from 'react-icons/fa';
 import { DEFAULT_AVATAR } from '../api';
 import Logo from './Logo';
+import NotificationBell from './NotificationBell';
 import '../styles/Header.css';
 
 const Header = ({ user }) => {
@@ -46,6 +47,7 @@ const Header = ({ user }) => {
       <div className="hx-actions">
         {user && user.nickname ? (
           <>
+            <NotificationBell user={user} />
             <button className="hx-user" onClick={() => setDropdownOpen(!isDropdownOpen)} aria-expanded={isDropdownOpen}>
               <img src={user.avatarImageUrl || DEFAULT_AVATAR} alt="" />
               <span>{user.nickname}</span>

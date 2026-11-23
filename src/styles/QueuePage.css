@@ -299,3 +299,40 @@
 .qm-rep.bad .qm-rep-bar i { background: var(--ember); }
 .qm-rep.bad strong { color: #ff8f9b; }
 .qm-rep.none { color: var(--mist-dim); font-style: italic; font-size: 0.8rem; }
+
+/* ---------- estatísticas da fila ---------- */
+.qs-stats {
+  list-style: none;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.qs-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 0.9rem;
+  background: rgba(11, 20, 36, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(79, 214, 227, 0.18);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.qs-stats strong { font-family: var(--font-display); font-weight: 400; font-size: 1.6rem; line-height: 1; color: var(--arcane); }
+.qs-stats li:first-child strong { color: var(--victory); }
+.qs-stats span { font-size: 0.8rem; color: var(--mist-dim); }
+
+.qs-mode-live {
+  align-self: flex-start;
+  margin-top: 0.2rem;
+  padding: 0.1rem 0.4rem;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--victory);
+  background: rgba(95, 211, 154, 0.12);
+}
+
+@media (max-width: 720px) {
+  .qs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

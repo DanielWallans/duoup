@@ -6,11 +6,14 @@ import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdi
 import { getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, sendFriendRequest, setBlocked as saveBlocked, DEFAULT_AVATAR } from '../api';
 import useBlocked from '../useBlocked';
 import Header from '../components/Header';
+import { confirmDialog } from '../components/Dialog';
 import EditProfileModal from '../components/EditProfileModal';
 import FeedbackModal from '../components/FeedbackModal';
 import RiotLinkPanel from '../components/RiotLinkPanel';
 import BannerPicker from '../components/BannerPicker';
 import MatchHistory from '../components/MatchHistory';
+import DuoHistory from '../components/DuoHistory';
+import BlockedList from '../components/BlockedList';
 import { skinSplashUrl } from '../api';
 import { FaImage } from 'react-icons/fa';
 import '../styles/ProfilePage.css';
@@ -119,7 +122,12 @@ const ProfilePage = ({ user, onProfileChange }) => {
   const toggleBlock = async () => {
     if (!user || isOwner) return;
     const name = profileData?.nickname || 'este jogador';
-    if (!isBlocked && !window.confirm(`Bloquear ${name}? Você não verá mais posts, comentários e mensagens dessa pessoa, e vocês não cairão juntos na fila.`)) return;
+    if (!isBlocked && !(await confirmDialog({
+      title: `Bloquear ${name}?`,
+      message: 'Você não verá mais posts, comentários e mensagens dessa pessoa, e vocês não cairão juntos na fila.',
+      confirmLabel: 'Bloquear',
+      danger: true,
+    }))) return;
     setBlockBusy(true);
     try {
       await saveBlocked(user.uid, userId, !isBlocked);
@@ -335,6 +343,9 @@ const ProfilePage = ({ user, onProfileChange }) => {
               ))}
             </ul>
           </section>
+
+          {isOwner && <DuoHistory />}
+          {isOwner && <BlockedList myId={user.uid} />}
         </aside>
       </main>
     </div>

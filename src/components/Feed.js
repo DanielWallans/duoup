@@ -11,6 +11,7 @@ import {
   reportContent, REPORT_REASONS, setBlocked as saveBlocked,
 } from '../api';
 import useBlocked from '../useBlocked';
+import { confirmDialog } from './Dialog';
 import '../styles/Feed.css';
 
 const EASE = [0.7, 0, 0.2, 1];
@@ -343,7 +344,7 @@ const PostCard = ({ post, user, onChange, onDeleted, index, blocked, onReport, o
   };
 
   const remove = async () => {
-    if (!window.confirm('Apagar este post?')) return;
+    if (!(await confirmDialog({ title: 'Apagar este post?', message: 'O post, as curtidas e os comentários somem da Taverna.', confirmLabel: 'Apagar', danger: true }))) return;
     try { await deletePost(post.id); onDeleted(post.id); } catch { toast.error('Não foi possível apagar o post.'); }
   };
 
@@ -412,7 +413,12 @@ const Feed = ({ user }) => {
   const block = async (author) => {
     if (!author?.uid) return;
     const name = author.nickname || 'este jogador';
-    if (!window.confirm(`Bloquear ${name}? Você não verá mais os posts e comentários dessa pessoa, e vocês não cairão juntos na fila. Dá para desbloquear no perfil.`)) return;
+    if (!(await confirmDialog({
+      title: `Bloquear ${name}?`,
+      message: 'Você não verá mais os posts e comentários dessa pessoa, e vocês não cairão juntos na fila. Dá para desbloquear no seu perfil.',
+      confirmLabel: 'Bloquear',
+      danger: true,
+    }))) return;
     try {
       await saveBlocked(myId, author.uid, true);
       toast.success(`${author.nickname || 'Jogador'} bloqueado.`);

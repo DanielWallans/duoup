@@ -18,6 +18,7 @@
 --   7. Avaliação depois do duo
 --   8. Moderação: denúncias, bloqueios e limite de envio
 --   9. Painel de moderação (administradores e banimento)
+--  10. Notificações, histórico de duos e estatísticas da fila
 -- #####################################################################
 
 
@@ -1217,3 +1218,154 @@ grant execute on function public.mod_banned_users()                     to authe
 grant execute on function public.mod_set_hidden(text, bigint, boolean)  to authenticated;
 grant execute on function public.mod_dismiss_reports(text, bigint)      to authenticated;
 grant execute on function public.mod_set_banned(uuid, boolean)          to authenticated;
+
+-- #####################################################################
+-- 10. Notificações, histórico de duos e estatísticas da fila
+--
+-- * Notificações: o próprio banco cria (gatilhos) quando alguém curte ou
+--   comenta seu post, pede amizade, aceita seu pedido ou quando um duo
+--   seu é formado. O sino do site lê e marca como lidas.
+-- * Histórico: my_duo_history() devolve os duos aceitos com a avaliação
+--   que você deu.
+-- * Estatísticas: queue_stats() mostra quantos estão na fila por modo
+--   e quantos duos saíram nas últimas 24 horas e 7 dias.
+-- #####################################################################
+
+create table if not exists public.notifications (
+  id         bigint generated always as identity primary key,
+  user_id    uuid   not null references public.profiles (id) on delete cascade,
+  kind       text   not null check (kind in ('like', 'comment', 'friend_request', 'friend_accepted', 'duo_formed')),
+  actor_id   uuid   references public.profiles (id) on delete cascade,
+  post_id    bigint references public.posts (id) on delete cascade,
+  match_id   bigint references public.duo_matches (id) on delete cascade,
+  read_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+
+alter table public.notifications enable row level security;
+drop policy if exists "notifications: ver as minhas" on public.notifications;
+create policy "notifications: ver as minhas" on public.notifications for select using (auth.uid() = user_id);
+drop policy if exists "notifications: apagar as minhas" on public.notifications;
+create policy "notifications: apagar as minhas" on public.notifications for delete using (auth.uid() = user_id);
+grant select, delete on public.notifications to authenticated;
+grant all on public.notifications to service_role;
+
+-- cria a notificação, menos para si mesmo ou entre quem se bloqueou
+create or replace function public.notify(p_user uuid, p_kind text, p_actor uuid, p_post bigint default null, p_match bigint default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_user is null or p_user = p_actor then return; end if;
+  if exists (
+    select 1 from user_blocks b
+    where (b.blocker_id = p_user and b.blocked_id = p_actor) or (b.blocker_id = p_actor and b.blocked_id = p_user)
+  ) then return; end if;
+  -- curtir, descurtir e curtir de novo não gera duas notificações
+  if p_kind = 'like' and exists (
+    select 1 from notifications where user_id = p_user and kind = 'like' and actor_id = p_actor and post_id = p_post
+  ) then return; end if;
+  insert into notifications (user_id, kind, actor_id, post_id, match_id) values (p_user, p_kind, p_actor, p_post, p_match);
+end $$;
+revoke execute on function public.notify(uuid, text, uuid, bigint, bigint) from public, anon, authenticated;
+
+create or replace function public.notify_on_like()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform notify((select user_id from posts where id = new.post_id), 'like', new.user_id, new.post_id);
+  return new;
+end $$;
+drop trigger if exists post_likes_notify on public.post_likes;
+create trigger post_likes_notify after insert on public.post_likes
+  for each row execute function public.notify_on_like();
+
+create or replace function public.notify_on_comment()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform notify((select user_id from posts where id = new.post_id), 'comment', new.user_id, new.post_id);
+  return new;
+end $$;
+drop trigger if exists post_comments_notify on public.post_comments;
+create trigger post_comments_notify after insert on public.post_comments
+  for each row execute function public.notify_on_comment();
+
+create or replace function public.notify_on_friendship()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    perform notify(new.addressee_id, 'friend_request', new.requester_id);
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status = 'accepted' then
+    perform notify(new.requester_id, 'friend_accepted', new.addressee_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists friendships_notify on public.friendships;
+create trigger friendships_notify after insert or update on public.friendships
+  for each row execute function public.notify_on_friendship();
+
+create or replace function public.notify_on_duo()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.status <> 'accepted' and new.status = 'accepted' then
+    perform notify(new.player_a, 'duo_formed', new.player_b, null, new.id);
+    perform notify(new.player_b, 'duo_formed', new.player_a, null, new.id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists duo_matches_notify on public.duo_matches;
+create trigger duo_matches_notify after update on public.duo_matches
+  for each row execute function public.notify_on_duo();
+
+-- marca tudo como lido
+create or replace function public.mark_notifications_read()
+returns void language sql security definer set search_path = public as $$
+  update notifications set read_at = now() where user_id = auth.uid() and read_at is null;
+$$;
+grant execute on function public.mark_notifications_read() to authenticated;
+
+-- notificações chegam na hora pelo Realtime
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Histórico de duos
+-- ---------------------------------------------------------------------
+create or replace function public.my_duo_history(p_limit int default 20)
+returns table (match_id bigint, partner_id uuid, queue_type text, matched_at timestamptz, played boolean, review_type text)
+language sql stable security definer set search_path = public as $$
+  select m.id,
+         case when m.player_a = auth.uid() then m.player_b else m.player_a end,
+         m.queue_type,
+         m.created_at,
+         r.played,
+         r.type
+  from duo_matches m
+  left join match_reviews r on r.match_id = m.id and r.reviewer_id = auth.uid()
+  where m.status = 'accepted' and auth.uid() in (m.player_a, m.player_b)
+  order by m.created_at desc
+  limit least(greatest(p_limit, 1), 50);
+$$;
+grant execute on function public.my_duo_history(int) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Estatísticas da fila
+-- ---------------------------------------------------------------------
+create or replace function public.queue_stats()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'in_queue', coalesce((
+      select jsonb_object_agg(queue_type, n)
+      from (select queue_type, count(*) as n from duo_queue where status = 'searching' group by queue_type) q
+    ), '{}'::jsonb),
+    'duos_24h', (select count(*) from duo_matches where status = 'accepted' and created_at > now() - interval '24 hours'),
+    'duos_7d',  (select count(*) from duo_matches where status = 'accepted' and created_at > now() - interval '7 days'),
+    'my_duos',  (select count(*) from duo_matches where status = 'accepted' and auth.uid() in (player_a, player_b))
+  );
+$$;
+grant execute on function public.queue_stats() to authenticated;

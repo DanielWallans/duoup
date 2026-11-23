@@ -55,7 +55,7 @@
   box-shadow: 0 0 14px var(--arcane);
 }
 
-.hx-actions { position: relative; margin-left: auto; }
+.hx-actions { position: relative; margin-left: auto; display: flex; align-items: center; gap: 0.6rem; }
 
 .hx-user {
   display: flex;

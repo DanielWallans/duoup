@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import { FaMicrophone, FaMicrophoneSlash, FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 import Header from '../components/Header';
 import { supabase } from '../supabase';
-import { queueJoin, queuePoll, queueLeave, matchRespond, getMatchWithOpponent, DEFAULT_AVATAR } from '../api';
+import { getQueueStats, queueJoin, queuePoll, queueLeave, matchRespond, getMatchWithOpponent, DEFAULT_AVATAR } from '../api';
 import '../styles/QueuePage.css';
 
 const NexusScene = lazy(() => import('../components/NexusScene'));
@@ -104,6 +104,17 @@ const QueueSetup = ({ user, onJoin, busy }) => {
   const isAram = queueType === 'aram';
   const mode = QUEUES.find((q) => q.id === queueType);
 
+  // estatísticas da fila (setup.sql, seção 10), atualizadas a cada 15s
+  const [stats, setStats] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => getQueueStats().then((st) => { if (alive) setStats(st); }).catch(() => {});
+    load();
+    const t = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  const totalInQueue = stats ? Object.values(stats.in_queue || {}).reduce((a, b) => a + b, 0) : 0;
+
   return (
     <motion.form
       className="qs"
@@ -122,6 +133,15 @@ const QueueSetup = ({ user, onJoin, busy }) => {
         <p>Diga como quer jogar. A fila junta você com alguém do seu elo, na rota que falta e no mesmo momento.</p>
       </header>
 
+      {stats && (
+        <ul className="qs-stats" aria-label="Estatísticas da fila">
+          <li><strong>{totalInQueue}</strong><span>{totalInQueue === 1 ? 'jogador na fila agora' : 'jogadores na fila agora'}</span></li>
+          <li><strong>{stats.duos_24h}</strong><span>duos nas últimas 24 horas</span></li>
+          <li><strong>{stats.duos_7d}</strong><span>duos nos últimos 7 dias</span></li>
+          <li><strong>{stats.my_duos}</strong><span>{stats.my_duos === 1 ? 'duo seu pelo DuoUp' : 'duos seus pelo DuoUp'}</span></li>
+        </ul>
+      )}
+
       <div className="qs-grid">
         <section className="qs-block qs-wide">
           <h2>Modo de jogo</h2>
@@ -130,6 +150,7 @@ const QueueSetup = ({ user, onJoin, busy }) => {
               <button type="button" key={q.id} className={queueType === q.id ? 'on' : ''} onClick={() => setQueueType(q.id)}>
                 <strong>{q.label}</strong>
                 <span>{q.text}</span>
+                {stats?.in_queue?.[q.id] > 0 && <em className="qs-mode-live">{stats.in_queue[q.id]} na fila</em>}
               </button>
             ))}
           </div>
