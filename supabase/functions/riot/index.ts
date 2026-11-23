@@ -37,8 +37,16 @@ class HttpError extends Error {
 }
 
 // ---------------------------------------------------------------- Riot
-async function riot(host: string, path: string) {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function riot(host: string, path: string, attempt = 0): Promise<any> {
   const res = await fetch(`https://${host}.api.riotgames.com${path}`, { headers: { 'X-Riot-Token': RIOT_KEY } });
+  // Limite por segundo estourado: espera o que a Riot pedir (até 3 s) e tenta de novo
+  if (res.status === 429 && attempt < 2) {
+    const wait = Math.min(3, Number(res.headers.get('Retry-After')) || 1);
+    await sleep(wait * 1000);
+    return riot(host, path, attempt + 1);
+  }
   if (res.status === 404) return null;
   if (res.status === 401 || res.status === 403) throw new HttpError(502, 'A chave da Riot expirou ou é inválida. Gere uma nova no portal da Riot.');
   if (res.status === 429) throw new HttpError(429, 'Muitas consultas à Riot agora. Tente de novo em um minuto.');
@@ -100,10 +108,18 @@ async function collectRiotData(puuid: string) {
 
   // Sequência (usada na fila) vem só das ranqueadas; o histórico mostra todas as filas.
   // As duas listas costumam se repetir, então cada partida é buscada uma vez só.
-  const ids = [...new Set([...(allIds ?? []), ...(rankedIds ?? [])])];
-  const fetched = await Promise.all(ids.map((id: string) => riot(REGION, `/lol/match/v5/matches/${id}`)));
+  // A chave aceita 20 consultas por segundo: busca em lotes de 5 com uma pausa entre eles,
+  // e no máximo 4 ranqueadas a mais além das 10 do histórico.
+  const extraRanked = (rankedIds ?? []).filter((id: string) => !(allIds ?? []).includes(id)).slice(0, 4);
+  const ids = [...(allIds ?? []), ...extraRanked];
+  const fetched: any[] = [];
+  for (let i = 0; i < ids.length; i += 5) {
+    if (i) await sleep(350);
+    fetched.push(...await Promise.all(ids.slice(i, i + 5).map((id: string) => riot(REGION, `/lol/match/v5/matches/${id}`))));
+  }
   const matches = fetched.filter(Boolean).sort((a: any, b: any) => (b.info?.gameStartTimestamp ?? 0) - (a.info?.gameStartTimestamp ?? 0));
   const allSet = new Set(allIds ?? []);
+  console.log("sync: filas recebidas", matches.map((m: any) => `${m.metadata?.matchId}:${m.info?.queueId}`).join(" "));
   const results: string[] = [];
   const history: any[] = []; // histórico exibido no perfil
   for (const m of matches) {
