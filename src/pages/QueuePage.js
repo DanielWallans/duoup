@@ -434,20 +434,25 @@ const QueuePage = ({ user }) => {
   const joinedAt = state?.status === 'searching' ? state.joined_at : null;
   useEffect(() => {
     if (!joinedAt) return undefined;
-    const link = document.querySelector('link[rel="icon"]');
-    const original = link?.getAttribute('href');
+    // o navegador escolhe entre o .svg e o .ico: troca os dois e devolve depois
+    const links = [...document.querySelectorAll('link[rel~="icon"]')];
+    const originals = links.map((l) => [l, l.getAttribute('href'), l.getAttribute('type')]);
     const start = new Date(joinedAt).getTime();
     const tick = () => {
       const secs = Math.max(0, (Date.now() - start) / 1000);
       document.title = `Na fila ${formatTimer(secs)} | DuoUp`;
-      if (link) link.setAttribute('href', queueFavicon(secs));
+      const href = queueFavicon(secs);
+      links.forEach((l) => { l.setAttribute('type', 'image/svg+xml'); l.setAttribute('href', href); });
     };
     tick();
     const t = setInterval(tick, 1000);
     return () => {
       clearInterval(t);
       document.title = 'DuoUp';
-      if (link && original) link.setAttribute('href', original);
+      originals.forEach(([l, href, type]) => {
+        if (type) l.setAttribute('type', type); else l.removeAttribute('type');
+        l.setAttribute('href', href);
+      });
     };
   }, [joinedAt]);
 
