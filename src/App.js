@@ -40,7 +40,7 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
     <AnimatePresence mode="wait">
       <Routes location={location} key={pageKey}>
         <Route path="/login" element={!user ? gated(<LandingPage />) : <Navigate to="/home" />} />
-        <Route path="/home" element={gated(<HomePage user={user} />)} />
+        <Route path="/home" element={user ? gated(<HomePage user={user} />) : <Navigate to="/login" replace />} />
         <Route
           path="/create-profile"
           element={user && !user.nickname ? gated(<CreateProfile user={user} onSaved={refreshUser} />) : <Navigate to="/home" />}

@@ -296,3 +296,25 @@
 .fd-modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; }
 .fd-link-btn { background: none; border: 0; color: var(--mist-dim); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 480px) { .fd-reasons { grid-template-columns: 1fr; } }
+
+/* Taverna vazia */
+.fd-empty-mark {
+  display: block;
+  width: 54px;
+  height: 60px;
+  margin: 0 auto 1.2rem;
+  border: 1px solid rgba(212, 175, 106, 0.5);
+  background: radial-gradient(circle, rgba(79, 214, 227, 0.25), transparent 70%);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: fd-pulse 2.6s ease-in-out infinite;
+}
+@keyframes fd-pulse { 50% { opacity: 0.45; transform: scale(0.94); } }
+.fd-empty-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin: 1.6rem auto 0; max-width: 560px; }
+.fd-empty-ideas span {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.85rem;
+  color: var(--mist);
+  background: rgba(11, 20, 36, 0.7);
+  border: 1px solid rgba(212, 175, 106, 0.18);
+}
+.fd-empty-cta { display: inline-block; margin-top: 1.8rem; text-decoration: none; }

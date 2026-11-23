@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react';
 import gsap from 'gsap';
-import { Link } from 'react-router-dom';
+import { FaChevronDown } from 'react-icons/fa';
 import LoginForm from '../components/LoginForm';
+import LandingSections from '../components/LandingSections';
 import Logo from '../components/Logo';
 import '../styles/LandingPage.css';
 import '../styles/LegalPage.css';
@@ -70,12 +71,14 @@ const LandingPage = () => {
         .from('.lf-tabs, .lf-hint, .lf-field, .lf-submit', { y: 24, opacity: 0, duration: 0.9, stagger: 0.08 }, '-=0.7')
         .from('.queue-status', { y: 20, opacity: 0, duration: 0.8 }, '-=0.9')
         .from('.landing-facts li', { y: 14, opacity: 0, duration: 0.7, stagger: 0.12 }, '-=0.5')
+        .from('.landing-scroll-cue', { y: -10, opacity: 0, duration: 0.8 }, '-=0.3')
         .from('.nexus-scene', { opacity: 0, scale: 1.08, duration: 2.2, ease: 'power2.out' }, 0);
     }, rootRef);
     return () => ctx.revert();
   }, []);
 
   return (
+    <div className="landing-page">
     <div className="landing" ref={rootRef}>
       <Suspense fallback={null}>
         <NexusScene onPhase={setPhase} />
@@ -112,14 +115,15 @@ const LandingPage = () => {
         </div>
       </main>
 
-      <footer className="landing-legal">
-        DuoUp não é endossado pela Riot Games e não reflete as opiniões da Riot Games ou de qualquer pessoa
-        oficialmente envolvida na produção ou gerenciamento de League of Legends.
-        <span className="legal-links">
-          <Link to="/privacidade">Política de Privacidade</Link>
-          <Link to="/termos">Termos de Uso</Link>
-        </span>
-      </footer>
+      <a
+        href="#como-funciona"
+        className="landing-scroll-cue"
+        onClick={(e) => { e.preventDefault(); document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' }); }}
+      >
+        Conheça o DuoUp <FaChevronDown aria-hidden="true" />
+      </a>
+    </div>
+    <LandingSections />
     </div>
   );
 };

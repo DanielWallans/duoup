@@ -500,8 +500,15 @@ const Feed = ({ user }) => {
         <div className="fd-skeletons">{[0, 1, 2].map((i) => <div key={i} className="fd-skeleton" />)}</div>
       ) : visiblePosts.length === 0 ? (
         <div className="fd-empty">
+          <span className="fd-empty-mark" aria-hidden="true" />
           <h3>A Taverna está em silêncio</h3>
           <p>Seja o primeiro: poste um print da sua melhor jogada ou chame a galera para um duo.</p>
+          <div className="fd-empty-ideas">
+            <span>📸 O pentakill de ontem</span>
+            <span>🛠️ A build que salvou a partida</span>
+            <span>🎯 "Procuro suporte Ouro pra hoje à noite"</span>
+          </div>
+          <Link to="/fila" className="hx-button ghost fd-empty-cta">Ou entre direto na fila de duo</Link>
         </div>
       ) : (
         <AnimatePresence initial={false}>
