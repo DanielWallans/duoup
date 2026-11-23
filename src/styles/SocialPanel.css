@@ -113,3 +113,22 @@
 }
 .panel-requests-alert:hover { background: rgba(79, 214, 227, 0.18); }
 .panel-request-person { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+
+/* mensagens não lidas na lista de amigos */
+.tab-button .notification-badge { position: static; display: inline-flex; margin-left: 0.4rem; vertical-align: middle; }
+.panel-user-item.has-unread { background: rgba(226, 85, 99, 0.08); }
+.panel-user-item .panel-user-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.panel-unread-text { color: #f3b3ba; font-size: 0.75rem; }
+.panel-unread {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ember);
+  border-radius: 10px;
+}

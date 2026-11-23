@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { FaMicrophone, FaMicrophoneSlash, FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 import Header from '../components/Header';
 import { supabase } from '../supabase';
+import { setTabTitle, setTabIcon } from '../tabBadge';
 import { getQueueStats, queueJoin, queuePoll, queueLeave, matchRespond, getMatchWithOpponent, DEFAULT_AVATAR } from '../api';
 import '../styles/QueuePage.css';
 
@@ -433,7 +434,7 @@ const QueuePage = ({ user }) => {
 
   // som, título piscando e notificação do navegador quando o duo aparece
   useEffect(() => {
-    if (state?.status !== 'matched') { document.title = 'DuoUp'; return undefined; }
+    if (state?.status !== 'matched') return undefined;
     playMatchSound();
     let notif = null;
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
@@ -443,37 +444,30 @@ const QueuePage = ({ user }) => {
       } catch { /* alguns navegadores só permitem via service worker */ }
     }
     let on = true;
-    document.title = 'Duo encontrado! | DuoUp';
+    setTabTitle('Duo encontrado! | DuoUp');
     const t = setInterval(() => {
       on = !on;
-      document.title = on ? 'Duo encontrado! | DuoUp' : `Aceite em até ${ACCEPT_SECONDS}s | DuoUp`;
+      setTabTitle(on ? 'Duo encontrado! | DuoUp' : `Aceite em até ${ACCEPT_SECONDS}s | DuoUp`);
     }, 900);
-    return () => { clearInterval(t); document.title = 'DuoUp'; notif?.close(); };
+    return () => { clearInterval(t); setTabTitle(null); notif?.close(); };
   }, [state?.status]);
 
   // na fila: a aba mostra o tempo de espera no título e um ícone com o anel de progresso
   const joinedAt = state?.status === 'searching' ? state.joined_at : null;
   useEffect(() => {
     if (!joinedAt) return undefined;
-    // o navegador escolhe entre o .svg e o .ico: troca os dois e devolve depois
-    const links = [...document.querySelectorAll('link[rel~="icon"]')];
-    const originals = links.map((l) => [l, l.getAttribute('href'), l.getAttribute('type')]);
     const start = new Date(joinedAt).getTime();
     const tick = () => {
       const secs = Math.max(0, (Date.now() - start) / 1000);
-      document.title = `Na fila ${formatTimer(secs)} | DuoUp`;
-      const href = queueFavicon(secs);
-      links.forEach((l) => { l.setAttribute('type', 'image/svg+xml'); l.setAttribute('href', href); });
+      setTabTitle(`Na fila ${formatTimer(secs)} | DuoUp`);
+      setTabIcon(queueFavicon(secs));
     };
     tick();
     const t = setInterval(tick, 1000);
     return () => {
       clearInterval(t);
-      document.title = 'DuoUp';
-      originals.forEach(([l, href, type]) => {
-        if (type) l.setAttribute('type', type); else l.removeAttribute('type');
-        l.setAttribute('href', href);
-      });
+      setTabTitle(null);
+      setTabIcon(null);
     };
   }, [joinedAt]);
 

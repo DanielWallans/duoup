@@ -19,6 +19,7 @@
 --   8. Moderação: denúncias, bloqueios e limite de envio
 --   9. Painel de moderação (administradores e banimento)
 --  10. Notificações, histórico de duos e estatísticas da fila
+--  11. Mensagens privadas lidas e não lidas
 -- #####################################################################
 
 
@@ -1369,3 +1370,36 @@ returns jsonb language sql stable security definer set search_path = public as $
   );
 $$;
 grant execute on function public.queue_stats() to authenticated;
+
+-- #####################################################################
+-- 11. Mensagens privadas lidas e não lidas
+--
+-- * read_at fica vazio até quem recebeu abrir a conversa.
+-- * unread_dm_counts() diz quantas mensagens não lidas cada amigo mandou
+--   (aparece no botão "Amigos e Chat", na lista e na aba do navegador).
+-- * mark_dm_read(amigo) marca a conversa como lida.
+-- #####################################################################
+
+alter table public.private_messages add column if not exists read_at timestamptz;
+create index if not exists private_messages_unread_idx
+  on public.private_messages (recipient_id, sender_id) where read_at is null;
+
+create or replace function public.unread_dm_counts()
+returns table (sender_id uuid, unread int)
+language sql stable security definer set search_path = public as $$
+  select m.sender_id, count(*)::int
+  from private_messages m
+  where m.recipient_id = auth.uid() and m.read_at is null
+    and not exists (
+      select 1 from user_blocks b where b.blocker_id = auth.uid() and b.blocked_id = m.sender_id
+    )
+  group by m.sender_id;
+$$;
+grant execute on function public.unread_dm_counts() to authenticated;
+
+create or replace function public.mark_dm_read(p_friend uuid)
+returns void language sql security definer set search_path = public as $$
+  update private_messages set read_at = now()
+  where recipient_id = auth.uid() and sender_id = p_friend and read_at is null;
+$$;
+grant execute on function public.mark_dm_read(uuid) to authenticated;

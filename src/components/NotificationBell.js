@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaBell, FaHeart, FaComment, FaUserPlus, FaUserCheck, FaUserFriends } from 'react-icons/fa';
 import { supabase } from '../supabase';
+import { setTabCount } from '../tabBadge';
 import { getNotifications, markNotificationsRead, clearNotifications, timeAgo, DEFAULT_AVATAR } from '../api';
 import '../styles/NotificationBell.css';
 
@@ -49,6 +50,11 @@ const NotificationBell = ({ user }) => {
   }, [open]);
 
   const unread = items.filter((n) => !n.read).length;
+
+  // conta também no título e no ícone da aba
+  useEffect(() => {
+    setTabCount('notificacoes', unread);
+  }, [unread]);
 
   const toggle = async () => {
     const next = !open;

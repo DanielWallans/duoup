@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FaTimes, FaMinus, FaPaperPlane, FaWindowMaximize } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
-import { getPrivateMessages, sendPrivateMessage, DEFAULT_AVATAR } from '../api';
+import { getPrivateMessages, sendPrivateMessage, markDmRead, DEFAULT_AVATAR } from '../api';
 import useBlocked from '../useBlocked';
 import '../styles/PrivateChatWindow.css';
 
-const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
+const PrivateChatWindow = ({ currentUser, friend, onClose, onRead }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [minimized, setMinimized] = useState(false);
@@ -48,6 +48,19 @@ const PrivateChatWindow = ({ currentUser, friend, onClose }) => {
   useEffect(() => {
     if (!minimized) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, minimized]);
+
+  // conversa aberta e visível: marca como lida (some o aviso do botão e da aba)
+  const markRead = useCallback(() => {
+    if (!myId || !friendId || minimizedRef.current || document.hidden) return;
+    markDmRead(friendId).then(() => onRead?.()).catch(() => {});
+  }, [myId, friendId, onRead]);
+
+  useEffect(() => { markRead(); }, [markRead, minimized, messages.length]);
+  useEffect(() => {
+    const onVisible = () => markRead();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [markRead]);
 
   const toggleMinimized = () => {
     setMinimized((v) => !v);

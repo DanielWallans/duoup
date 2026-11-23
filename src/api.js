@@ -606,3 +606,11 @@ export async function getFriendshipStatus(myId, otherId) {
   if (r.status === 'accepted') return 'friends';
   return r.requester_id === myId ? 'sent' : 'received';
 }
+
+// ---------- Mensagens privadas não lidas (setup.sql, seção 11) ----------
+// { [amigoId]: quantidade }
+export async function getUnreadDmCounts() {
+  const rows = (await rpc('unread_dm_counts')) || [];
+  return Object.fromEntries(rows.map((r) => [r.sender_id, r.unread]));
+}
+export const markDmRead = (friendId) => rpc('mark_dm_read', { p_friend: friendId });
