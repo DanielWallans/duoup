@@ -76,6 +76,20 @@ const queueLabel = (id) => QUEUES.find((q) => q.id === id)?.label || id;
 
 const formatTimer = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// Ícone da aba enquanto está na fila: a logo dentro de um anel arcano que se completa a cada minuto
+const queueFavicon = (secs) => {
+  const r = 29;
+  const len = 2 * Math.PI * r;
+  const fill = ((secs % 60) / 60) * len;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`
+    + `<circle cx="32" cy="32" r="${r}" fill="#0b1424" stroke="#1d2f4b" stroke-width="5"/>`
+    + `<circle cx="32" cy="32" r="${r}" fill="none" stroke="#4fd6e3" stroke-width="5" stroke-linecap="round" `
+    + `stroke-dasharray="${fill.toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 32 32)"/>`
+    + `<path d="M19 40 32 29l13 11-4.2 3.7L32 36l-8.8 7.7Z" fill="#4fd6e3"/>`
+    + `<path d="M19 29 32 18l13 11-4.2 3.7L32 25l-8.8 7.7Z" fill="#d4af6a"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 // ---------------------------------------------------------------- configuração
 const QueueSetup = ({ user, onJoin, busy }) => {
   const form = user.riot?.recentForm;
@@ -415,6 +429,27 @@ const QueuePage = ({ user }) => {
     }, 900);
     return () => { clearInterval(t); document.title = 'DuoUp'; notif?.close(); };
   }, [state?.status]);
+
+  // na fila: a aba mostra o tempo de espera no título e um ícone com o anel de progresso
+  const joinedAt = state?.status === 'searching' ? state.joined_at : null;
+  useEffect(() => {
+    if (!joinedAt) return undefined;
+    const link = document.querySelector('link[rel="icon"]');
+    const original = link?.getAttribute('href');
+    const start = new Date(joinedAt).getTime();
+    const tick = () => {
+      const secs = Math.max(0, (Date.now() - start) / 1000);
+      document.title = `Na fila ${formatTimer(secs)} | DuoUp`;
+      if (link) link.setAttribute('href', queueFavicon(secs));
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => {
+      clearInterval(t);
+      document.title = 'DuoUp';
+      if (link && original) link.setAttribute('href', original);
+    };
+  }, [joinedAt]);
 
   const act = async (fn) => {
     setBusy(true);
