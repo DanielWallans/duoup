@@ -21,6 +21,7 @@
 --  10. Notificações, histórico de duos e estatísticas da fila
 --  11. Mensagens privadas lidas e não lidas
 --  12. Suporte: tickets de denúncia e de ajuda
+--  13. Banimento barra todas as ações (amizade, avaliação, denúncia, perfil, duo)
 -- #####################################################################
 
 
@@ -1771,3 +1772,80 @@ begin
     end if;
   end loop;
 end $$;
+
+-- #####################################################################
+-- 13. Banimento barra todas as ações
+--
+-- A seção 9 já impede a conta banida de postar, comentar, curtir, mandar
+-- mensagem e entrar na fila. Aqui fecha o resto: pedir ou aceitar
+-- amizade, avaliar jogador ou duo, denunciar, editar o perfil e aceitar
+-- uma proposta de duo que já estava aberta.
+-- Continua liberado: ler o site, abrir e responder tickets de suporte
+-- (para contestar o banimento), bloquear jogadores, marcar notificações e
+-- mensagens como lidas, apagar o próprio conteúdo e excluir a conta.
+-- A checagem usa quem está logado (auth.uid()), então vale também quando
+-- a ação passa por uma função do banco.
+-- #####################################################################
+
+-- banimento ativo, sem efeito colateral (não libera banimento vencido aqui,
+-- porque isso atualizaria o perfil de dentro de um gatilho do próprio perfil)
+create or replace function public.ban_active_readonly(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from profiles p
+    where p.id = p_user and p.banned_at is not null
+      and not exists (select 1 from bans b where b.user_id = p.id and b.until is not null and b.until <= now())
+  );
+$$;
+revoke execute on function public.ban_active_readonly(uuid) from public, anon, authenticated;
+
+create or replace function public.block_banned_actor()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- só ações do próprio jogador; service_role (Edge Function) e ações da moderação passam
+  if auth.uid() is null or auth.role() <> 'authenticated' then return coalesce(new, old); end if;
+  if coalesce(current_setting('duoup.mod', true), '') = '1' then return coalesce(new, old); end if;
+  if public.ban_active_readonly(auth.uid()) then
+    raise exception 'Sua conta está suspensa pela moderação do DuoUp. Veja os detalhes no aviso do site ou abra um ticket em Suporte.' using errcode = 'P0001';
+  end if;
+  return coalesce(new, old);
+end $$;
+
+do $$
+declare
+  item text[];
+  targets text[][] := array[
+    array['friendships',      'insert or update'],
+    array['profile_feedback', 'insert or update'],
+    array['match_reviews',    'insert or update'],
+    array['content_reports',  'insert'],
+    array['profiles',         'update'],
+    array['duo_matches',      'update']
+  ];
+begin
+  foreach item slice 1 in array targets loop
+    execute format('drop trigger if exists %I on public.%I', item[1] || '_block_banned_actor', item[1]);
+    execute format('create trigger %I before %s on public.%I for each row execute function public.block_banned_actor()',
+                   item[1] || '_block_banned_actor', item[2], item[1]);
+  end loop;
+end $$;
+
+-- ao banir, a proposta de duo que estava aberta é recusada na hora (o outro volta para a fila)
+create or replace function public.decline_open_match_on_ban()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare m duo_matches%rowtype;
+begin
+  if old.banned_at is null and new.banned_at is not null then
+    for m in select * from duo_matches where status = 'proposed' and new.id in (player_a, player_b) loop
+      update duo_matches set status = 'declined' where id = m.id;
+      -- o outro jogador volta a procurar, como numa recusa normal
+      update duo_queue set status = 'searching', match_id = null
+      where match_id = m.id and user_id <> new.id;
+    end loop;
+    delete from duo_queue where user_id = new.id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_decline_on_ban on public.profiles;
+create trigger profiles_decline_on_ban after update of banned_at on public.profiles
+  for each row execute function public.decline_open_match_on_ban();

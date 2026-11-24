@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FaTimes, FaMinus, FaPaperPlane, FaWindowMaximize } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
-import { getPrivateMessages, sendPrivateMessage, markDmRead, DEFAULT_AVATAR } from '../api';
+import { getPrivateMessages, sendPrivateMessage, markDmRead, DEFAULT_AVATAR, friendlyError } from '../api';
 import useBlocked from '../useBlocked';
 import '../styles/PrivateChatWindow.css';
 
@@ -75,7 +75,7 @@ const PrivateChatWindow = ({ currentUser, friend, onClose, onRead }) => {
       setNewMessage('');
     } catch (error) {
       console.error('Erro ao enviar mensagem privada:', error);
-      toast.error('Só é possível conversar com amigos.');
+      toast.error(friendlyError(error, 'Só é possível conversar com amigos.'));
     }
   };
 

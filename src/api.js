@@ -757,3 +757,7 @@ export const replyTicket = (ticketId, body, imagePath) => rpc('reply_ticket', { 
 export const setTicketStatus = (ticketId, status) => rpc('set_ticket_status', { p_ticket: ticketId, p_status: status });
 export const closeMyTicket = (ticketId) => rpc('close_my_ticket', { p_ticket: ticketId });
 export const markTicketRead = (ticketId) => rpc('mark_ticket_read', { p_ticket: ticketId });
+
+// Mensagem para o toast: se a conta está suspensa, mostra o aviso do banco; senão, o texto padrão
+export const friendlyError = (err, fallback) =>
+  (err?.message && /suspensa/i.test(err.message) ? err.message : fallback);

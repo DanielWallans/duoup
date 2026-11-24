@@ -6,6 +6,7 @@ import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdi
 import {
   getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, setBlocked as saveBlocked, DEFAULT_AVATAR,
   sendFriendRequest, acceptFriendRequest, removeFriendship, getFriendshipStatus,
+  friendlyError,
 } from '../api';
 import { supabase } from '../supabase';
 import useBlocked from '../useBlocked';
@@ -110,7 +111,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
       toast.success('Perfil salvo.');
     } catch (err) {
       console.error('Erro ao atualizar o perfil:', err);
-      toast.error('Não foi possível salvar o perfil. Tente de novo.');
+      toast.error(friendlyError(err, 'Não foi possível salvar o perfil. Tente de novo.'));
     }
   };
 
@@ -121,7 +122,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
       toast.success(bannerSkin ? 'Fundo do perfil atualizado.' : 'Fundo removido.');
     } catch (err) {
       console.error('Erro ao salvar fundo:', err);
-      toast.error('Não foi possível salvar o fundo.');
+      toast.error(friendlyError(err, 'Não foi possível salvar o fundo.'));
       throw err;
     }
   };
@@ -134,7 +135,7 @@ const ProfilePage = ({ user, onProfileChange }) => {
       toast.success('Avaliação enviada.');
     } catch (error) {
       console.error('Erro ao enviar feedback:', error);
-      toast.error('Não foi possível enviar a avaliação.');
+      toast.error(friendlyError(error, 'Não foi possível enviar a avaliação.'));
     }
   };
 

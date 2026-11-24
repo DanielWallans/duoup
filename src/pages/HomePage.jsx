@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
-import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, DEFAULT_AVATAR } from '../api';
+import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, DEFAULT_AVATAR, friendlyError } from '../api';
 import useBlocked from '../useBlocked';
 import '../styles/HomePage.css';
 
@@ -103,7 +103,7 @@ const HomePage = ({ user }) => {
       await toggleReaction(user.uid, messageId, emoji, already);
     } catch (error) {
       console.error('Erro ao reagir:', error);
-      toast.error('Não foi possível reagir.');
+      toast.error(friendlyError(error, 'Não foi possível reagir.'));
     }
   };
 
@@ -116,7 +116,7 @@ const HomePage = ({ user }) => {
       setReplyingTo(null);
     } catch (error) {
       console.error('Erro ao enviar mensagem:', error);
-      toast.error('Não foi possível enviar a mensagem.');
+      toast.error(friendlyError(error, 'Não foi possível enviar a mensagem.'));
     }
   };
 

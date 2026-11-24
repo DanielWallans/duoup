@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { FaCircle, FaCheck, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
-import { acceptFriendRequest, removeFriendship, DEFAULT_AVATAR } from '../api';
+import { acceptFriendRequest, removeFriendship, DEFAULT_AVATAR, friendlyError } from '../api';
 import '../styles/SocialPanel.css';
 
 // A lista vem do SocialBar (que escuta as amizades em tempo real)
@@ -17,7 +17,7 @@ const SocialPanel = ({ user, friends, requests, loading, tab, onTab, onChanged, 
       onChanged();
     } catch (error) {
       console.error('Erro ao aceitar amizade:', error);
-      toast.error('Não foi possível aceitar o pedido.');
+      toast.error(friendlyError(error, 'Não foi possível aceitar o pedido.'));
     }
   };
 
