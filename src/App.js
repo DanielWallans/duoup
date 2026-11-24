@@ -20,6 +20,8 @@ import RiftBackground from './components/RiftBackground';
 import PageGates from './components/PageGates';
 import { DialogHost } from './components/Dialog';
 import { ReportProblemHost } from './components/ReportProblem';
+import { BanDialogHost } from './components/BanDialog';
+import BanBanner from './components/BanBanner';
 import { AnimatePresence } from 'framer-motion';
 
 // Notificações
@@ -122,6 +124,8 @@ function App() {
         <ToastContainer position="bottom-right" autoClose={4000} newestOnTop={false} closeOnClick pauseOnFocusLoss draggable pauseOnHover theme="dark" />
         <DialogHost />
         <ReportProblemHost />
+        <BanDialogHost />
+        {user && user.nickname && <BanBanner user={user} />}
         <RiftBackground />
         <AnimatedRoutes user={user} refreshUser={refreshUser} />
 

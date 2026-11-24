@@ -88,3 +88,8 @@
   color: #fff !important;
   background: var(--ember);
 }
+
+.mod-ban-info { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1; }
+.mod-ban-until { font-size: 0.82rem; font-weight: 700; color: var(--gold-bright); }
+.mod-ban-until.perm { color: var(--ember); }
+.mod-ban-reason { font-size: 0.85rem; color: var(--mist); overflow-wrap: anywhere; }

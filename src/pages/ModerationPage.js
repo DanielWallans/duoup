@@ -5,10 +5,20 @@ import { FaEyeSlash, FaEye, FaCheck, FaBan, FaUndo, FaSyncAlt, FaFlag } from 're
 import Header from '../components/Header';
 import StaffTickets from '../components/StaffTickets';
 import { confirmDialog } from '../components/Dialog';
+import { banDialog } from '../components/BanDialog';
 import { getModReports, getBannedUsers, modSetHidden, modDismissReports, modSetBanned } from '../api';
 import '../styles/ModerationPage.css';
 
 const REASONS = { spam: 'Spam', ofensa: 'Ofensa', odio: 'Racismo, ódio ou preconceito', sexual: 'Pornografia ou conteúdo sexual', golpe: 'Golpe', outro: 'Outro' };
+
+// motivo sugerido ao banir o autor de um conteúdo denunciado
+const CONTENT_BAN_REASON = {
+  sexual: 'Publicação de pornografia ou conteúdo sexual.',
+  odio: 'Racismo, discurso de ódio ou preconceito.',
+  ofensa: 'Ofensa ou xingamento a outros jogadores.',
+  spam: 'Spam, golpe ou venda de conta.',
+  golpe: 'Spam, golpe ou venda de conta.',
+};
 
 const when = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -51,14 +61,21 @@ const ModerationPage = ({ user }) => {
     }
   };
 
-  const ban = async (author, value) => {
-    if (value && !(await confirmDialog({
-      title: `Banir ${author.nickname}?`,
-      message: 'A conta não poderá postar, comentar, curtir, mandar mensagem nem entrar na fila. Dá para desbanir depois.',
-      confirmLabel: 'Banir',
-      danger: true,
-    }))) return;
-    run(`ban-${author.uid}`, () => modSetBanned(author.uid, value), value ? `${author.nickname} foi banido.` : `${author.nickname} foi desbanido.`);
+  // banir abre a janela de prazo e motivo; revogar pede confirmação. O jogador é avisado nos dois casos.
+  const ban = async (author, value, suggestedReason = '') => {
+    if (value) {
+      const r = await banDialog({ nickname: author.nickname, suggestedReason });
+      if (!r) return;
+      run(`ban-${author.uid}`, () => modSetBanned(author.uid, true, r.reason, r.days),
+        `${author.nickname} foi banido ${r.days ? `por ${r.days} ${r.days === 1 ? 'dia' : 'dias'}` : 'permanentemente'}.`);
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Revogar o banimento de ${author.nickname}?`,
+      message: 'A conta volta a funcionar na hora e o jogador recebe um aviso.',
+      confirmLabel: 'Revogar banimento',
+    });
+    if (ok) run(`ban-${author.uid}`, () => modSetBanned(author.uid, false), `Banimento de ${author.nickname} revogado.`);
   };
 
   const pending = (reports || []).filter((r) => !r.hidden);
@@ -160,7 +177,7 @@ const ModerationPage = ({ user }) => {
                       <FaUndo /> Desbanir autor
                     </button>
                   ) : (
-                    <button className="hx-button ghost danger" disabled={busy === `ban-${r.author.uid}`} onClick={() => ban(r.author, true)}>
+                    <button className="hx-button ghost danger" disabled={busy === `ban-${r.author.uid}`} onClick={() => ban(r.author, true, CONTENT_BAN_REASON[r.reasons[0]] || '')}>
                       <FaBan /> Banir autor
                     </button>
                   )
@@ -181,9 +198,13 @@ const ModerationPage = ({ user }) => {
                     <img src={b.avatar} alt="" />
                     <span>{b.nickname}</span>
                   </Link>
-                  <time>banido em {when(b.bannedAt)}</time>
+                  <span className="mod-ban-info">
+                    <time>banido em {when(b.bannedAt)}</time>
+                    <span className={`mod-ban-until ${b.banUntil ? '' : 'perm'}`}>{b.banUntil ? `até ${when(b.banUntil)}` : 'permanente'}</span>
+                    {b.banReason && <span className="mod-ban-reason">{b.banReason}</span>}
+                  </span>
                   <button className="hx-button ghost" disabled={busy === `ban-${b.uid}`} onClick={() => ban(b, false)}>
-                    <FaUndo /> Desbanir
+                    <FaUndo /> Revogar banimento
                   </button>
                 </li>
               ))}

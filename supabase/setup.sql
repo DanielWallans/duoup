@@ -1078,10 +1078,74 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 grant execute on function public.is_admin() to authenticated;
 
+-- nome que o administrador usa ao responder tickets ("Meu nome é Vayne...")
+alter table public.admins add column if not exists support_name text check (char_length(support_name) between 2 and 24);
+
+create or replace function public.my_support_name()
+returns text language sql stable security definer set search_path = public as $$
+  select support_name from admins where user_id = auth.uid();
+$$;
+create or replace function public.set_support_name(p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from admins where user_id = auth.uid()) then raise exception 'Apenas a moderação pode fazer isso.'; end if;
+  update admins set support_name = nullif(trim(p_name), '') where user_id = auth.uid();
+end $$;
+grant execute on function public.my_support_name() to authenticated;
+grant execute on function public.set_support_name(text) to authenticated;
+
 -- ---------------------------------------------------------------------
 -- Banimento
 -- ---------------------------------------------------------------------
 alter table public.profiles add column if not exists banned_at timestamptz;
+
+-- motivo e prazo ficam fora do perfil (que é público): só o próprio jogador e os admins leem
+create table if not exists public.bans (
+  user_id    uuid primary key references public.profiles (id) on delete cascade,
+  reason     text not null check (char_length(reason) between 3 and 300),
+  until      timestamptz,             -- null = permanente
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.bans enable row level security;
+drop policy if exists "bans: o meu ou admin" on public.bans;
+create policy "bans: o meu ou admin" on public.bans for select using (auth.uid() = user_id or public.is_admin());
+grant select on public.bans to authenticated;
+grant all on public.bans to service_role;
+
+-- banimento ativo? se o prazo acabou, libera a conta na hora (sem precisar de tarefa agendada)
+create or replace function public.ban_is_active(p_user uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare b bans%rowtype; flagged boolean;
+begin
+  select banned_at is not null into flagged from profiles where id = p_user;
+  if not coalesce(flagged, false) then return false; end if;
+  select * into b from bans where user_id = p_user;
+  if found and b.until is not null and b.until <= now() then
+    perform set_config('duoup.mod', '1', true);
+    update profiles set banned_at = null where id = p_user;
+    perform set_config('duoup.mod', '', true);
+    delete from bans where user_id = p_user;
+    return false;
+  end if;
+  return true;
+end $$;
+revoke execute on function public.ban_is_active(uuid) from public, anon;
+
+-- o próprio jogador consulta a suspensão (a faixa "Sua conta está suspensa")
+create or replace function public.my_ban_status()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare b bans%rowtype;
+begin
+  if auth.uid() is null or not ban_is_active(auth.uid()) then return null; end if;
+  select * into b from bans where user_id = auth.uid();
+  return jsonb_build_object(
+    'banned_at', (select banned_at from profiles where id = auth.uid()),
+    'reason', coalesce(b.reason, 'Violação das regras de conduta do DuoUp.'),
+    'until', b.until
+  );
+end $$;
+grant execute on function public.my_ban_status() to authenticated;
 
 -- o jogador não consegue se desbanir editando o próprio perfil
 create or replace function public.protect_banned_at()
@@ -1106,8 +1170,8 @@ begin
   else
     author := new.user_id;
   end if;
-  if exists (select 1 from profiles where id = author and banned_at is not null) then
-    raise exception 'Sua conta foi suspensa pela moderação do DuoUp.' using errcode = 'P0001';
+  if ban_is_active(author) then
+    raise exception 'Sua conta está suspensa pela moderação do DuoUp. Veja os detalhes no aviso do site ou abra um ticket em Suporte.' using errcode = 'P0001';
   end if;
   return new;
 end $$;
@@ -1170,8 +1234,12 @@ returns jsonb language plpgsql stable security definer set search_path = public 
 begin
   perform mod_require_admin();
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', id, 'nickname', nickname, 'avatar_url', avatar_url, 'profile_icon_id', profile_icon_id, 'riot_verified', riot_verified, 'banned_at', banned_at) order by banned_at desc)
-    from profiles where banned_at is not null
+    select jsonb_agg(jsonb_build_object(
+      'id', p.id, 'nickname', p.nickname, 'avatar_url', p.avatar_url, 'profile_icon_id', p.profile_icon_id,
+      'riot_verified', p.riot_verified, 'banned_at', p.banned_at, 'reason', b.reason, 'until', b.until
+    ) order by p.banned_at desc)
+    from profiles p left join bans b on b.user_id = p.id
+    where p.banned_at is not null and (b.until is null or b.until > now())
   ), '[]'::jsonb);
 end $$;
 
@@ -1227,16 +1295,35 @@ begin
   end if;
 end $$;
 
--- bane ou desbane; ao banir, tira da fila
-create or replace function public.mod_set_banned(p_user uuid, p_banned boolean)
+-- bane (com motivo e prazo em dias; null = permanente) ou revoga; avisa o jogador e tira da fila
+drop function if exists public.mod_set_banned(uuid, boolean);
+create or replace function public.mod_set_banned(p_user uuid, p_banned boolean, p_reason text default null, p_days int default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform mod_require_admin();
   if p_user = auth.uid() then raise exception 'Você não pode banir a própria conta.'; end if;
+  if p_banned and char_length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Escreva o motivo do banimento.'; end if;
+  if p_days is not null and p_days not between 1 and 365 then raise exception 'Prazo inválido.'; end if;
+
   perform set_config('duoup.mod', '1', true);
   update profiles set banned_at = case when p_banned then now() else null end where id = p_user;
   perform set_config('duoup.mod', '', true);
-  if p_banned then delete from duo_queue where user_id = p_user and status = 'searching'; end if;
+
+  if p_banned then
+    insert into bans (user_id, reason, until, created_by)
+    values (p_user, left(trim(p_reason), 300), case when p_days is null then null else now() + make_interval(days => p_days) end, auth.uid())
+    on conflict (user_id) do update set reason = excluded.reason, until = excluded.until, created_by = excluded.created_by, created_at = now();
+    delete from duo_queue where user_id = p_user and status = 'searching';
+  else
+    delete from bans where user_id = p_user;
+  end if;
+
+  -- aviso no sino (os tipos existem a partir da seção 12)
+  begin
+    insert into notifications (user_id, kind, actor_id)
+    values (p_user, case when p_banned then 'account_banned' else 'account_unbanned' end, auth.uid());
+  exception when others then null;
+  end;
 end $$;
 
 revoke execute on function public.mod_require_admin() from public, anon;
@@ -1245,7 +1332,7 @@ grant execute on function public.mod_reports()                          to authe
 grant execute on function public.mod_banned_users()                     to authenticated;
 grant execute on function public.mod_set_hidden(text, bigint, boolean)  to authenticated;
 grant execute on function public.mod_dismiss_reports(text, bigint)      to authenticated;
-grant execute on function public.mod_set_banned(uuid, boolean)          to authenticated;
+grant execute on function public.mod_set_banned(uuid, boolean, text, int) to authenticated;
 
 -- #####################################################################
 -- 10. Notificações, histórico de duos e estatísticas da fila
@@ -1516,6 +1603,8 @@ create table if not exists public.ticket_messages (
   created_at timestamptz not null default now()
 );
 create index if not exists ticket_messages_ticket_idx on public.ticket_messages (ticket_id, created_at);
+-- nome de atendente mostrado ao jogador ("Vayne · Suporte DuoUp")
+alter table public.ticket_messages add column if not exists staff_name text check (char_length(staff_name) <= 24);
 
 alter table public.tickets enable row level security;
 alter table public.ticket_messages enable row level security;
@@ -1547,7 +1636,7 @@ alter table public.notifications add column if not exists ticket_id bigint refer
 alter table public.notifications drop constraint if exists notifications_kind_check;
 alter table public.notifications add constraint notifications_kind_check
   check (kind in ('like', 'comment', 'friend_request', 'friend_accepted', 'duo_formed', 'ticket_reply', 'ticket_status', 'report_resolved',
-                  'ticket_new', 'ticket_player_reply'));
+                  'ticket_new', 'ticket_player_reply', 'account_banned', 'account_unbanned'));
 
 -- avisa todos os administradores (menos quem fez a ação) sobre um ticket
 create or replace function public.notify_staff(p_kind text, p_actor uuid, p_ticket bigint)
@@ -1609,8 +1698,9 @@ begin
 
   -- o suporte responde como suporte mesmo nos próprios tickets só se não for o dono
   staff := staff and t.user_id <> uid;
-  insert into ticket_messages (ticket_id, author_id, is_staff, body, image_path)
-  values (t.id, uid, staff, left(trim(p_body), 2000), ticket_check_image(p_image));
+  insert into ticket_messages (ticket_id, author_id, is_staff, body, image_path, staff_name)
+  values (t.id, uid, staff, left(trim(p_body), 2000), ticket_check_image(p_image),
+          case when staff then (select support_name from admins where user_id = uid) end);
 
   if staff then
     update tickets set

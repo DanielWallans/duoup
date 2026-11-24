@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaBell, FaHeart, FaComment, FaUserPlus, FaUserCheck, FaUserFriends, FaHeadset, FaShieldAlt } from 'react-icons/fa';
+import { FaBell, FaHeart, FaComment, FaUserPlus, FaUserCheck, FaUserFriends, FaHeadset, FaShieldAlt, FaBan, FaUndo } from 'react-icons/fa';
 import { LogoMark } from './Logo';
 import { supabase } from '../supabase';
 import { setTabCount } from '../tabBadge';
@@ -19,6 +19,8 @@ const KINDS = {
   ticket_status: { icon: <FaHeadset />, staff: true, text: 'atualizou o status do seu ticket', to: (n) => `/suporte/${n.ticketId}` },
   ticket_new: { icon: <FaHeadset />, text: 'abriu um ticket no suporte', to: (n) => `/moderacao?ticket=${n.ticketId}` },
   ticket_player_reply: { icon: <FaHeadset />, text: 'respondeu num ticket', to: (n) => `/moderacao?ticket=${n.ticketId}` },
+  account_banned: { icon: <FaBan />, staff: true, text: 'suspendeu sua conta. Veja o motivo e o prazo no aviso do site.', to: () => '/suporte/novo?tipo=conta' },
+  account_unbanned: { icon: <FaUndo />, staff: true, text: 'revogou a suspensão da sua conta. Bem-vindo de volta!', to: () => '/home' },
   report_resolved: { icon: <FaShieldAlt />, staff: true, text: 'analisou sua denúncia: o conteúdo foi removido. Obrigado!', to: () => '/home' },
 };
 

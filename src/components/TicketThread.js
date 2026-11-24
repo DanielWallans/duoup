@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { FaImage, FaTimes, FaPaperPlane, FaHeadset, FaExternalLinkAlt } from 'react-icons/fa';
+import { FaImage, FaTimes, FaPaperPlane, FaHeadset, FaExternalLinkAlt, FaCheckCircle, FaMagic } from 'react-icons/fa';
 import { supabase } from '../supabase';
 import {
-  getTicket, replyTicket, markTicketRead, uploadTicketImage, timeAgo, DEFAULT_AVATAR,
+  getTicket, replyTicket, markTicketRead, uploadTicketImage, setTicketStatus, timeAgo, DEFAULT_AVATAR,
   TICKET_STATUS, ticketCategoryLabel, playerReasonLabel,
 } from '../api';
+import { templatesFor, fillTemplate } from '../supportTemplates';
 import { LogoMark } from './Logo';
 import '../styles/Support.css';
 
@@ -16,12 +17,15 @@ const fmt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', mon
 
 // Conversa de um ticket. staff = visão do suporte (respostas saem como "Suporte DuoUp").
 // header: conteúdo extra no topo (ações do suporte). onLoaded(ticket): avisa a página do ticket carregado.
-const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }) => {
+// supportName: nome de atendente do admin (respostas prontas usam "Meu nome é {agente}").
+const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded, supportName = null }) => {
   const [ticket, setTicket] = useState(undefined); // undefined = carregando, null = não encontrado
   const [text, setText] = useState('');
   const [image, setImage] = useState(null); // { file, preview }
   const [sending, setSending] = useState(false);
+  const [afterStatus, setAfterStatus] = useState(null); // status aplicado depois de enviar (resposta pronta)
   const endRef = useRef(null);
+  const textRef = useRef(null);
   const fileRef = useRef(null);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
@@ -64,8 +68,13 @@ const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }
     try {
       const path = image ? await uploadTicketImage(user.uid, image.file) : null;
       await replyTicket(ticketId, text, path);
+      if (staff && afterStatus && afterStatus !== ticket?.status) {
+        await setTicketStatus(ticketId, afterStatus);
+        toast.success(`Resposta enviada e ticket marcado como ${TICKET_STATUS[afterStatus]}.`);
+      }
       setText('');
       setImage(null);
+      setAfterStatus(null);
       await load();
     } catch (err) {
       toast.error(err.message || 'Não foi possível enviar.');
@@ -78,6 +87,23 @@ const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }
   if (ticket === null) return <div className="tk-thread tk-loading">Ticket não encontrado.</div>;
 
   const closed = ticket.status === 'fechado';
+  const resolved = ticket.status === 'resolvido';
+  const templates = staff ? templatesFor(ticket.category) : [];
+
+  const applyTemplate = (tpl) => {
+    if (!supportName) {
+      toast.info('Defina primeiro o seu nome de atendente, no topo da lista de tickets.');
+      return;
+    }
+    setText(fillTemplate(tpl, {
+      jogador: ticket.author?.nickname,
+      agente: supportName,
+      alvo: ticket.target?.nickname,
+      ticket: ticket.id,
+    }));
+    setAfterStatus(tpl.status);
+    setTimeout(() => textRef.current?.focus(), 30);
+  };
 
   return (
     <div className="tk-thread">
@@ -120,7 +146,10 @@ const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }
             <li key={m.id} className={`tk-msg ${m.isStaff ? 'staff' : 'player'} ${mine ? 'mine' : ''}`}>
               <div className="tk-msg-author">
                 {m.isStaff ? (
-                  <span className="tk-staff-badge"><LogoMark size={20} /> Suporte DuoUp{staff && m.author ? ` · ${m.author.nickname}` : ''}</span>
+                  <span className="tk-staff-badge">
+                    <LogoMark size={20} /> {m.staffName ? `${m.staffName} · ` : ''}Suporte DuoUp
+                    {staff && m.author ? <small className="tk-staff-real"> (conta {m.author.nickname})</small> : null}
+                  </span>
                 ) : (
                   <span className="tk-player"><img src={m.author?.avatarImageUrl || DEFAULT_AVATAR} alt="" /> {m.author?.nickname || 'Jogador'}</span>
                 )}
@@ -134,6 +163,20 @@ const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }
         <li ref={endRef} aria-hidden="true" />
       </ol>
 
+      {resolved && (
+        <div className="tk-resolved" role="status">
+          <FaCheckCircle />
+          <div>
+            <strong>Caso resolvido</strong>
+            <p>
+              {staff
+                ? 'O jogador foi avisado. Se ele responder, o ticket volta para Aberto.'
+                : 'O Suporte DuoUp concluiu este atendimento. Se ainda precisar de ajuda, é só responder aqui que o ticket é reaberto.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {closed ? (
         <p className="tk-closed">Este ticket foi fechado. {staff ? 'Reabra mudando o status.' : 'Se precisar, abra um novo.'}</p>
       ) : (
@@ -142,13 +185,34 @@ const TicketThread = ({ ticketId, user, staff = false, header = null, onLoaded }
           if (f) { e.preventDefault(); pick(f); }
         }}
         >
-          {staff && <span className="tk-reply-as"><FaHeadset /> Respondendo como Suporte DuoUp</span>}
+          {staff && (
+            <span className="tk-reply-as">
+              <FaHeadset /> Respondendo como {supportName ? <strong>{supportName}</strong> : null} Suporte DuoUp
+            </span>
+          )}
+          {staff && templates.length > 0 && (
+            <div className="tk-templates">
+              <span className="tk-templates-label"><FaMagic /> Respostas prontas</span>
+              {templates.map((tpl) => (
+                <button type="button" key={tpl.id} onClick={() => applyTemplate(tpl)} title={tpl.status ? `Depois de enviar: ${TICKET_STATUS[tpl.status]}` : ''}>
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
+            ref={textRef}
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, 2000))}
             placeholder={staff ? 'Escreva a resposta para o jogador...' : 'Escreva sua mensagem para o suporte...'}
-            rows={3}
+            rows={staff ? 6 : 3}
           />
+          {staff && afterStatus && (
+            <div className="tk-after">
+              Ao enviar, o ticket fica <StatusChip status={afterStatus} />
+              <button type="button" onClick={() => setAfterStatus(null)} aria-label="Não mudar o status"><FaTimes /></button>
+            </div>
+          )}
           {image && (
             <div className="tk-reply-img">
               <img src={image.preview} alt="Print anexado" />

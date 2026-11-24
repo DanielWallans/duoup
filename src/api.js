@@ -275,6 +275,8 @@ const mapModUser = (u) => ({
   avatar: (u.riot_verified && u.profile_icon_id != null ? profileIconUrl(u.profile_icon_id) : u.avatar_url) || DEFAULT_AVATAR,
   banned: u.banned ?? !!u.banned_at,
   bannedAt: u.banned_at || null,
+  banReason: u.reason || null,
+  banUntil: u.until || null,
 });
 
 export async function isAdmin() {
@@ -300,7 +302,19 @@ export async function getModReports() {
 export const getBannedUsers = async () => ((await rpc('mod_banned_users')) || []).map(mapModUser);
 export const modSetHidden = (kind, id, hidden) => rpc('mod_set_hidden', { p_kind: kind, p_id: id, p_hidden: hidden });
 export const modDismissReports = (kind, id) => rpc('mod_dismiss_reports', { p_kind: kind, p_id: id });
-export const modSetBanned = (userId, banned) => rpc('mod_set_banned', { p_user: userId, p_banned: banned });
+// days: 1..365 ou null (permanente). reason: obrigatório ao banir.
+export const modSetBanned = (userId, banned, reason = null, days = null) =>
+  rpc('mod_set_banned', { p_user: userId, p_banned: banned, p_reason: reason, p_days: days });
+
+// suspensão da minha conta: { bannedAt, reason, until } ou null
+export async function getMyBanStatus() {
+  const b = await rpc('my_ban_status');
+  return b ? { bannedAt: b.banned_at, reason: b.reason, until: b.until } : null;
+}
+
+// nome de atendente do administrador (usado nas respostas dos tickets)
+export const getMySupportName = () => rpc('my_support_name');
+export const setMySupportName = (name) => rpc('set_support_name', { p_name: name });
 
 // proposta + perfil público do outro jogador
 export async function getMatchWithOpponent(matchId, myId) {
@@ -645,7 +659,7 @@ export const playerReasonLabel = (id) => PLAYER_REPORT_REASONS.find((r) => r.id 
 const TICKET_BUCKET = 'ticket-images';
 const TICKET_SELECT = `id, user_id, category, subject, status, reason, page_url, sentry_event_id,
   unread_by_user, unread_by_staff, created_at, updated_at,
-  author:profiles!tickets_user_id_fkey(${MINI_PROFILE}),
+  author:profiles!tickets_user_id_fkey(${MINI_PROFILE}, banned_at),
   target:profiles!tickets_target_user_id_fkey(${MINI_PROFILE}, riot_game_name, riot_tag_line, banned_at)`;
 
 const mapTicket = (t) => ({
@@ -661,7 +675,7 @@ const mapTicket = (t) => ({
   unreadByStaff: t.unread_by_staff,
   createdAt: t.created_at,
   updatedAt: t.updated_at,
-  author: miniProfile(t.author),
+  author: t.author ? { ...miniProfile(t.author), banned: !!t.author.banned_at } : null,
   target: t.target ? {
     ...miniProfile(t.target),
     riotId: t.target.riot_game_name ? `${t.target.riot_game_name}#${t.target.riot_tag_line}` : null,
@@ -720,7 +734,7 @@ export async function getTicket(ticketId) {
   if (!t) return null;
   const msgs = check(await supabase
     .from('ticket_messages')
-    .select(`id, author_id, is_staff, body, image_path, created_at, author:profiles!ticket_messages_author_id_fkey(${MINI_PROFILE})`)
+    .select(`id, author_id, is_staff, staff_name, body, image_path, created_at, author:profiles!ticket_messages_author_id_fkey(${MINI_PROFILE})`)
     .eq('ticket_id', ticketId)
     .order('created_at', { ascending: true }));
   const urls = await signTicketImages(msgs.map((m) => m.image_path));
@@ -730,6 +744,7 @@ export async function getTicket(ticketId) {
       id: m.id,
       authorId: m.author_id,
       isStaff: m.is_staff,
+      staffName: m.staff_name || null,
       body: m.body,
       imageUrl: m.image_path ? urls[m.image_path] || null : null,
       createdAt: m.created_at,

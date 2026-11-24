@@ -117,3 +117,5 @@
 .nb-kind.k-report_resolved { background: var(--victory); }
 .nb-avatar .logo-mark { display: block; }
 .nb-kind.k-ticket_new, .nb-kind.k-ticket_player_reply { background: var(--gold); }
+.nb-kind.k-account_banned { background: var(--ember); color: #fff; }
+.nb-kind.k-account_unbanned { background: var(--victory); }
