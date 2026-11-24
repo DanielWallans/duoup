@@ -16,9 +16,12 @@ const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const TOKEN = /(access_token|refresh_token|apikey|token)=[^&\s]+/gi;
 const scrub = (text) => (typeof text === 'string' ? text.replace(EMAIL, '[email]').replace(TOKEN, '$1=[removido]') : text);
 
+let ready = null; // promessa que resolve com o módulo já iniciado
+
 export function initSentry() {
-  if (!dsn) return;
-  import('./sentryClient').then((S) => {
+  if (!dsn) return null;
+  if (ready) return ready;
+  ready = import('./sentryClient').then((S) => {
     S.init({
       dsn,
       environment: process.env.REACT_APP_VERCEL_ENV || process.env.NODE_ENV,
@@ -49,7 +52,18 @@ export function initSentry() {
     sentry = S;
     if (pendingUser !== undefined) S.setUser(pendingUser);
     pendingErrors.splice(0).forEach(([err, ctx]) => S.captureException(err, ctx));
-  }).catch(() => { /* sem rede ou bloqueado por extensão: segue sem monitoramento */ });
+    return S;
+  }).catch(() => null); // sem rede ou bloqueado por extensão: segue sem monitoramento
+  return ready;
+}
+
+// "Reportar problema": vira um item em User Feedback no Sentry, ligado ao último erro
+// e à página em que a pessoa estava. image: { name, data: Uint8Array, type } (opcional)
+export async function sendProblemReport({ message, image }) {
+  const S = await initSentry();
+  if (!S) throw new Error('Não foi possível enviar agora. Verifique a conexão ou desative o bloqueador de anúncios e tente de novo.');
+  const hint = image ? { attachments: [{ filename: image.name, data: image.data, contentType: image.type }] } : undefined;
+  S.captureFeedback({ message: message.trim(), url: window.location.href, associatedEventId: S.lastEventId() }, hint);
 }
 
 // identifica só pelo id, para agrupar erros do mesmo jogador

@@ -18,6 +18,7 @@ import DuoReviewPrompt from './components/DuoReviewPrompt';
 import RiftBackground from './components/RiftBackground';
 import PageGates from './components/PageGates';
 import { DialogHost } from './components/Dialog';
+import { ReportProblemHost } from './components/ReportProblem';
 import { AnimatePresence } from 'framer-motion';
 
 // Notificações
@@ -116,6 +117,7 @@ function App() {
       <div className="app-container">
         <ToastContainer position="bottom-right" autoClose={4000} newestOnTop={false} closeOnClick pauseOnFocusLoss draggable pauseOnHover theme="dark" />
         <DialogHost />
+        <ReportProblemHost />
         <RiftBackground />
         <AnimatedRoutes user={user} refreshUser={refreshUser} />
 

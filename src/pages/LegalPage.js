@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import '../styles/LegalPage.css';
 
-const UPDATED = '21 de novembro de 2026';
+const UPDATED = '23 de novembro de 2026';
 
 // E-mail público para dúvidas sobre dados. Deixe vazio para não exibir.
 export const CONTACT_EMAIL = '';
@@ -52,6 +52,11 @@ const Privacy = () => (
       <li>Duos propostos, aceitos ou recusados na fila.</li>
       <li>Presença online: enquanto você está com o Feed aberto, outros jogadores veem que você está online. Isso não é guardado depois que você sai.</li>
       <li>Datas de criação de conta, posts e mensagens.</li>
+      <li>
+        Registros de erro: quando algo quebra no site, enviamos ao <strong>Sentry</strong> a mensagem do erro, a página,
+        o navegador, o sistema e o identificador interno da sua conta. Não enviamos seu e-mail nem o seu endereço IP.
+      </li>
+      <li>Relatos de problema: o texto e o print que você mandar em "Reportar problema", junto com os registros de erro daquele momento.</li>
     </ul>
 
     <h2>Para que usamos</h2>
@@ -74,7 +79,7 @@ const Privacy = () => (
     <h2>Onde os dados ficam</h2>
     <p>
       Os dados são guardados no <strong>Supabase</strong> (banco de dados, login e armazenamento de imagens) e o site é
-      hospedado pela <strong>Vercel</strong>. Esses provedores podem processar dados fora do Brasil, com as proteções
+      hospedado pela <strong>Vercel</strong>. Os registros de erro e os relatos de problema ficam no <strong>Sentry</strong>. Esses provedores podem processar dados fora do Brasil, com as proteções
       previstas na LGPD. A chave de acesso à API da Riot fica apenas no servidor e nunca é enviada ao navegador.
     </p>
 
@@ -89,6 +94,7 @@ const Privacy = () => (
       <li>Dados da conta, perfil e conteúdo: enquanto sua conta existir.</li>
       <li>Dados da Riot: enquanto a conta estiver vinculada. Ao desvincular, eles são apagados do seu perfil.</li>
       <li>Pedidos de verificação de conta Riot não concluídos: expiram em 30 minutos.</li>
+      <li>Registros de erro e relatos de problema: até 90 dias no Sentry.</li>
       <li>Ao excluir a conta, tudo é apagado: perfil, posts, prints, mensagens, avaliações, amizades e histórico da fila.</li>
     </ul>
 

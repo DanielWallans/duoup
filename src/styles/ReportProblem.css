@@ -1,0 +1,101 @@
+.rp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2900;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(5, 10, 20, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.rp {
+  position: relative;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 1.8rem 1.6rem 1.4rem;
+  color: var(--mist);
+  text-align: center;
+}
+
+.rp-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  border: 0;
+  background: none;
+  color: var(--mist-dim);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.rp-close:hover { color: var(--mist); }
+
+.rp-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 0.9rem;
+  font-size: 1.3rem;
+  color: var(--arcane);
+  background: rgba(79, 214, 227, 0.1);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+.rp h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; color: #fff8e6; }
+.rp-sub { margin: 0.6rem 0 1.1rem; color: var(--mist-dim); font-size: 0.92rem; line-height: 1.5; }
+
+.rp textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.8rem 0.9rem;
+  border: 0;
+  outline: 0;
+  resize: vertical;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--mist);
+  background: rgba(7, 13, 24, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.35);
+}
+.rp textarea:focus { box-shadow: inset 0 0 0 1px var(--arcane); }
+.rp textarea::placeholder { color: var(--mist-dim); }
+.rp-count { margin-top: 0.25rem; text-align: right; font-size: 0.75rem; color: var(--mist-dim); }
+
+.rp-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--arcane);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(79, 214, 227, 0.45);
+  cursor: pointer;
+}
+.rp-attach small { font-weight: 400; color: var(--mist-dim); }
+.rp-attach:hover { background: rgba(79, 214, 227, 0.08); }
+
+.rp-image { margin-top: 0.6rem; }
+.rp-image img { display: block; max-width: 100%; max-height: 180px; margin: 0 auto; box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.3); }
+.rp-image button {
+  margin-top: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  color: var(--ember);
+  cursor: pointer;
+}
+
+.rp-actions { display: flex; gap: 0.7rem; margin-top: 1.3rem; }
+.rp-actions .hx-button { flex: 1; padding: 0.75rem 1rem; }

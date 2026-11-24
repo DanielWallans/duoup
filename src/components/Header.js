@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaSignOutAlt } from 'react-icons/fa';
+import { FaSignOutAlt, FaBug } from 'react-icons/fa';
+import { openReportProblem, reportProblemAvailable } from './ReportProblem';
 import { DEFAULT_AVATAR } from '../api';
 import Logo from './Logo';
 import NotificationBell from './NotificationBell';
@@ -66,6 +67,11 @@ const Header = ({ user }) => {
                   transition={{ duration: 0.25, ease: [0.7, 0, 0.2, 1] }}
                 >
                   <span className="hx-dropdown-email">{user.email}</span>
+                  {reportProblemAvailable && (
+                    <button onClick={() => { setDropdownOpen(false); openReportProblem(); }} className="hx-report">
+                      <FaBug /> Reportar problema
+                    </button>
+                  )}
                   <button onClick={handleLogout} className="hx-logout">
                     <FaSignOutAlt /> Sair
                   </button>

@@ -125,3 +125,18 @@
 @media (max-width: 760px) {
   .hx-dropdown { position: fixed; top: 76px; left: auto; right: 12px; }
 }
+
+.hx-report {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.55rem;
+  background: transparent;
+  border: 1px solid rgba(79, 214, 227, 0.5);
+  color: var(--arcane);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.hx-report:hover { background: rgba(79, 214, 227, 0.1); }
