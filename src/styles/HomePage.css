@@ -55,7 +55,7 @@
 .status-indicator { margin-left: auto; font-size: 0.55rem; flex-shrink: 0; }
 .status-indicator.online { color: var(--victory); filter: drop-shadow(0 0 4px var(--victory)); animation: home-pulse 2.4s ease-in-out infinite; }
 .user-list:empty::after {
-  content: 'Ninguém online agora. Chame um amigo para a taverna.';
+  content: 'Ninguém online agora. Chame um amigo para o DuoUp.';
   display: block;
   padding: 0.75rem;
   color: var(--mist-dim);
