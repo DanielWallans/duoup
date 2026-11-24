@@ -1,4 +1,4 @@
-// Roda depois do "react-scripts build" (veja o script "build" no package.json).
+// Roda depois do "vite build" (veja o script "build" no package.json).
 //
 // 1. Com SENTRY_AUTH_TOKEN (configurado na Vercel), manda os mapas do código para o Sentry,
 //    para os erros mostrarem o arquivo e a linha do nosso código em vez do código comprimido.
@@ -11,14 +11,15 @@ const path = require('path');
 
 const ORG = process.env.SENTRY_ORG || 'matozinhos-mg';
 const PROJECT = process.env.SENTRY_PROJECT || 'duoup';
-const JS_DIR = path.join(__dirname, '..', 'build', 'static', 'js');
-const CSS_DIR = path.join(__dirname, '..', 'build', 'static', 'css');
+// o Vite coloca JavaScript e CSS juntos em build/assets
+const JS_DIR = path.join(__dirname, '..', 'build', 'assets');
+const CSS_DIR = JS_DIR;
 
 const cli = path.join(__dirname, '..', 'node_modules', '.bin', process.platform === 'win32' ? 'sentry-cli.cmd' : 'sentry-cli');
 const run = (args) => execFileSync(cli, args, { stdio: 'inherit', shell: process.platform === 'win32' });
 
 if (!fs.existsSync(JS_DIR)) {
-  console.error('[sentry] pasta build/static/js não encontrada. O build rodou?');
+  console.error('[sentry] pasta build/assets não encontrada. O build rodou?');
   process.exit(1);
 }
 
@@ -43,7 +44,7 @@ if (process.env.SENTRY_AUTH_TOKEN) {
 
 // apaga os .map e a linha que aponta para eles
 let removed = 0;
-for (const dir of [JS_DIR, CSS_DIR]) {
+for (const dir of [...new Set([JS_DIR, CSS_DIR])]) {
   if (!fs.existsSync(dir)) continue;
   for (const file of fs.readdirSync(dir)) {
     const full = path.join(dir, file);

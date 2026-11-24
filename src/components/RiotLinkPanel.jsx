@@ -63,7 +63,7 @@ const RiotLinkPanel = ({ user, riot, onChanged }) => {
   const start = (e) => {
     e.preventDefault();
     // remove caracteres invisíveis que o cliente do LoL coloca ao copiar o Riot ID
-    const cleaned = riotId.replace(/[​-‏‪-‮⁠-⁩﻿]/g, '').replace(/ /g, ' ');
+    const cleaned = riotId.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').replace(/\u00A0/g, ' ');
     const hash = cleaned.lastIndexOf('#');
     const gameName = hash > 0 ? cleaned.slice(0, hash).trim() : '';
     const tagLine = hash > 0 ? cleaned.slice(hash + 1).trim() : '';

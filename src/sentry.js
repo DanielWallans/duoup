@@ -4,7 +4,7 @@
 // Sem o DSN, nada é baixado nem enviado.
 import React from 'react';
 
-const dsn = process.env.REACT_APP_SENTRY_DSN;
+const dsn = import.meta.env.REACT_APP_SENTRY_DSN;
 export const sentryEnabled = !!dsn;
 
 let sentry = null;            // módulo carregado
@@ -24,8 +24,9 @@ export function initSentry() {
   ready = import('./sentryClient').then((S) => {
     S.init({
       dsn,
-      environment: process.env.REACT_APP_VERCEL_ENV || process.env.NODE_ENV,
-      release: process.env.REACT_APP_VERCEL_GIT_COMMIT_SHA || undefined,
+      // a Vercel expõe VITE_VERCEL_* (projetos Vite) ou REACT_APP_VERCEL_* (projetos antigos)
+      environment: import.meta.env.VITE_VERCEL_ENV || import.meta.env.REACT_APP_VERCEL_ENV || import.meta.env.MODE,
+      release: import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA || import.meta.env.REACT_APP_VERCEL_GIT_COMMIT_SHA || undefined,
       sendDefaultPii: false,
       // ruídos comuns do navegador que não são erro do DuoUp
       ignoreErrors: [
