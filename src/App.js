@@ -12,6 +12,7 @@ import QueuePage from './pages/QueuePage';
 import LegalPage from './pages/LegalPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import ModerationPage from './pages/ModerationPage';
+import SupportPage from './pages/SupportPage';
 import CreateProfile from './pages/CreateProfile';
 import SocialBar from './components/SocialBar';
 import DuoReviewPrompt from './components/DuoReviewPrompt';
@@ -58,6 +59,8 @@ const AnimatedRoutes = ({ user, refreshUser }) => {
           path="/moderacao"
           element={<ProtectedRoute user={user}>{user?.isAdmin ? gated(<ModerationPage user={user} />) : <Navigate to="/home" replace />}</ProtectedRoute>}
         />
+        <Route path="/suporte" element={<ProtectedRoute user={user}>{gated(<SupportPage user={user} />)}</ProtectedRoute>} />
+        <Route path="/suporte/:ticketId" element={<ProtectedRoute user={user}>{gated(<SupportPage user={user} />)}</ProtectedRoute>} />
         <Route path="/nova-senha" element={gated(<ResetPasswordPage user={user} />)} />
         <Route path="/privacidade" element={gated(<LegalPage user={user} doc="privacidade" />)} />
         <Route path="/termos" element={gated(<LegalPage user={user} doc="termos" />)} />

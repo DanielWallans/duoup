@@ -113,3 +113,7 @@
 @media (max-width: 760px) {
   .nb-btn { width: 38px; height: 38px; }
 }
+.nb-kind.k-ticket_reply, .nb-kind.k-ticket_status { background: var(--gold); }
+.nb-kind.k-report_resolved { background: var(--victory); }
+.nb-avatar .logo-mark { display: block; }
+.nb-kind.k-ticket_new, .nb-kind.k-ticket_player_reply { background: var(--gold); }

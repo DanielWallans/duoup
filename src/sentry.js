@@ -60,16 +60,25 @@ export function initSentry() {
 
 // "Reportar problema": vira um item em User Feedback no Sentry, ligado ao último erro
 // e à página em que a pessoa estava. image: { name, data: Uint8Array, type } (opcional)
-export async function sendProblemReport({ message, image }) {
+// Devolve { sent, lastEventId }; sent = false quando o Sentry está desligado ou bloqueado.
+export async function sendProblemReport({ message, image, ticketId }) {
   const S = await initSentry();
-  if (!S) throw new Error('Não foi possível enviar agora. Verifique a conexão ou desative o bloqueador de anúncios e tente de novo.');
+  if (!S) return { sent: false, lastEventId: null };
   const hint = image ? { attachments: [{ filename: image.name, data: image.data, contentType: image.type }] } : undefined;
+  const lastEventId = S.lastEventId() || null;
   S.captureFeedback({
-    message: message.trim(),
+    message: (ticketId ? `[Ticket #${ticketId}] ` : '') + message.trim(),
     name: currentNickname || undefined, // aparece no lugar de "Anonymous User"
     url: window.location.href,
-    associatedEventId: S.lastEventId(),
+    associatedEventId: lastEventId || undefined,
   }, hint);
+  return { sent: true, lastEventId };
+}
+
+// id do último erro registrado (vai junto no ticket para achar no Sentry)
+export async function getLastSentryEventId() {
+  const S = await initSentry();
+  return S ? S.lastEventId() || null : null;
 }
 
 // identifica pelo id e pelo nickname (público no DuoUp), nunca pelo e-mail

@@ -2,18 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
 import { FaBug, FaImage, FaTimes } from 'react-icons/fa';
-import { sendProblemReport, sentryEnabled } from '../sentry';
+import { sendProblemReport, getLastSentryEventId } from '../sentry';
+import { supabase } from '../supabase';
+import { createTicket, uploadTicketImage } from '../api';
 import '../styles/ReportProblem.css';
 
 // "Reportar problema": o jogador descreve o que aconteceu (e pode anexar um print).
-// Chega no Sentry em User Feedback, junto com os erros e a página daquele momento.
+// Vira um ticket "Problema no site" (o suporte responde em /suporte) e também chega no
+// Sentry em User Feedback, junto com os erros e a página daquele momento.
 // Uso: openReportProblem() de qualquer lugar; o <ReportProblemHost /> fica montado no App.
 
 const MAX_TEXT = 1000;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
 let openFn = null;
-export const reportProblemAvailable = sentryEnabled;
+export const reportProblemAvailable = true;
 export const openReportProblem = () => openFn?.();
 
 export const ReportProblemHost = () => {
@@ -65,8 +68,26 @@ export const ReportProblemHost = () => {
     if (text.trim().length < 5) return toast.info('Conte um pouco mais do que aconteceu.');
     setSending(true);
     try {
-      await sendProblemReport({ message: text, image });
-      toast.success('Problema enviado. Obrigado por ajudar a melhorar o DuoUp!');
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth?.user?.id;
+      let ticketId = null;
+      if (uid) {
+        const imagePath = image ? await uploadTicketImage(uid, new File([image.data], image.name, { type: image.type })) : null;
+        const subject = text.trim().split('\n')[0].slice(0, 80);
+        ticketId = await createTicket({
+          category: 'bug',
+          subject: subject.length >= 3 ? subject : 'Problema no site',
+          body: text.trim().length >= 10 ? text : `${text.trim()} (relato curto)`,
+          imagePath,
+          pageUrl: window.location.href,
+          sentryEventId: await getLastSentryEventId(),
+        });
+      }
+      const { sent } = await sendProblemReport({ message: text, image, ticketId });
+      if (!ticketId && !sent) throw new Error('Não foi possível enviar agora. Entre na sua conta ou tente de novo em instantes.');
+      toast.success(ticketId
+        ? `Ticket #${ticketId} aberto. Acompanhe a resposta em Suporte e denúncias.`
+        : 'Problema enviado. Obrigado por ajudar a melhorar o DuoUp!');
       setSending(false);
       setOpen(false);
       setText('');
@@ -104,7 +125,7 @@ export const ReportProblemHost = () => {
             <button type="button" className="rp-close" onClick={close} aria-label="Fechar"><FaTimes /></button>
             <div className="rp-icon"><FaBug /></div>
             <h2 id="rp-title">Reportar problema</h2>
-            <p className="rp-sub">Conte o que aconteceu e o que você estava fazendo. A página atual e os erros recentes vão junto, sem o seu e-mail.</p>
+            <p className="rp-sub">Conte o que aconteceu e o que você estava fazendo. Vira um ticket: a equipe responde em Suporte e denúncias. A página atual e os erros recentes vão junto.</p>
 
             <textarea
               ref={textRef}

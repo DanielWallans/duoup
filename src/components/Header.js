@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaSignOutAlt, FaBug } from 'react-icons/fa';
+import { FaSignOutAlt, FaBug, FaHeadset } from 'react-icons/fa';
 import { openReportProblem, reportProblemAvailable } from './ReportProblem';
 import { DEFAULT_AVATAR } from '../api';
 import Logo from './Logo';
@@ -67,6 +67,9 @@ const Header = ({ user }) => {
                   transition={{ duration: 0.25, ease: [0.7, 0, 0.2, 1] }}
                 >
                   <span className="hx-dropdown-email">{user.email}</span>
+                  <Link to="/suporte" className="hx-report" onClick={() => setDropdownOpen(false)}>
+                    <FaHeadset /> Suporte e denúncias
+                  </Link>
                   {reportProblemAvailable && (
                     <button onClick={() => { setDropdownOpen(false); openReportProblem(); }} className="hx-report">
                       <FaBug /> Reportar problema

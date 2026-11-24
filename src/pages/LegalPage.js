@@ -34,6 +34,10 @@ const Privacy = () => (
       <li><strong>Conteúdo:</strong> posts, prints, comentários, curtidas, mensagens do chat geral e do chat privado.</li>
       <li><strong>Fila de duo:</strong> modo, rotas, clima da partida e uso de microfone escolhidos ao entrar na fila.</li>
       <li><strong>Avaliações:</strong> as avaliações que você dá a outros jogadores depois de um duo.</li>
+      <li>
+        <strong>Suporte e denúncias:</strong> os tickets que você abre (texto e prints). Eles são vistos só por você e pela
+        equipe do DuoUp; quem foi denunciado não fica sabendo quem denunciou.
+      </li>
     </ul>
 
     <h3>Que vêm da Riot Games, quando você vincula sua conta</h3>
@@ -95,6 +99,7 @@ const Privacy = () => (
       <li>Dados da Riot: enquanto a conta estiver vinculada. Ao desvincular, eles são apagados do seu perfil.</li>
       <li>Pedidos de verificação de conta Riot não concluídos: expiram em 30 minutos.</li>
       <li>Registros de erro e relatos de problema: até 90 dias no Sentry.</li>
+      <li>Tickets de suporte e denúncias: enquanto sua conta existir (são apagados junto com ela).</li>
       <li>Ao excluir a conta, tudo é apagado: perfil, posts, prints, mensagens, avaliações, amizades e histórico da fila.</li>
     </ul>
 

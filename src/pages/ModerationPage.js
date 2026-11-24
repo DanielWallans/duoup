@@ -1,20 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FaEyeSlash, FaEye, FaCheck, FaBan, FaUndo, FaSyncAlt, FaFlag } from 'react-icons/fa';
 import Header from '../components/Header';
+import StaffTickets from '../components/StaffTickets';
 import { confirmDialog } from '../components/Dialog';
 import { getModReports, getBannedUsers, modSetHidden, modDismissReports, modSetBanned } from '../api';
 import '../styles/ModerationPage.css';
 
-const REASONS = { spam: 'Spam', ofensa: 'Ofensa', odio: 'Discurso de ódio', sexual: 'Conteúdo sexual', golpe: 'Golpe', outro: 'Outro' };
+const REASONS = { spam: 'Spam', ofensa: 'Ofensa', odio: 'Racismo, ódio ou preconceito', sexual: 'Pornografia ou conteúdo sexual', golpe: 'Golpe', outro: 'Outro' };
 
 const when = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 // Painel só para administradores (tabela "admins" no banco). O banco também confere:
 // mesmo que alguém abra esta página, as funções mod_* recusam quem não é admin.
 const ModerationPage = ({ user }) => {
-  const [tab, setTab] = useState('pending');
+  const [tab, setTab] = useState('tickets');
+  const [searchParams] = useSearchParams();
+  const openTicket = Number(searchParams.get('ticket')) || null;
+  useEffect(() => { if (openTicket) setTab('tickets'); }, [openTicket]);
+  const [ticketsUnread, setTicketsUnread] = useState(0);
+  const isContent = tab === 'pending' || tab === 'hidden';
   const [reports, setReports] = useState(null);
   const [banned, setBanned] = useState([]);
   const [busy, setBusy] = useState(null);
@@ -62,18 +68,25 @@ const ModerationPage = ({ user }) => {
   return (
     <div className="mod-page">
       <Header user={user} />
-      <main className="mod">
+      <main className={`mod ${tab === 'tickets' ? 'mod-wide' : ''}`}>
         <div className="mod-head">
           <div>
             <h1>Moderação</h1>
-            <p>Denúncias do Feed. Com 3 denúncias o conteúdo já some sozinho; aqui você decide o que fica.</p>
+            <p>
+              {tab === 'tickets'
+                ? 'Tickets dos jogadores: denúncias, problemas e pedidos. Responda como Suporte DuoUp e mude o status.'
+                : 'Denúncias do Feed. Com 3 denúncias o conteúdo já some sozinho; aqui você decide o que fica.'}
+            </p>
           </div>
-          <button className="hx-button ghost mod-refresh" onClick={load} disabled={reports === null}>
+          <button className="hx-button ghost mod-refresh" onClick={load} disabled={reports === null} hidden={tab === 'tickets'}>
             <FaSyncAlt /> Atualizar
           </button>
         </div>
 
         <div className="mod-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'tickets'} className={tab === 'tickets' ? 'on' : ''} onClick={() => setTab('tickets')}>
+            Tickets {ticketsUnread > 0 && <span className="mod-tab-alert">{ticketsUnread} novos</span>}
+          </button>
           <button role="tab" aria-selected={tab === 'pending'} className={tab === 'pending' ? 'on' : ''} onClick={() => setTab('pending')}>
             Visíveis com denúncia <span>{pending.length}</span>
           </button>
@@ -85,13 +98,15 @@ const ModerationPage = ({ user }) => {
           </button>
         </div>
 
-        {reports === null && <p className="mod-empty">Carregando denúncias...</p>}
+        {tab === 'tickets' && <StaffTickets user={user} onUnreadChange={setTicketsUnread} openTicket={openTicket} />}
 
-        {reports !== null && tab !== 'banned' && list.length === 0 && (
+        {reports === null && isContent && <p className="mod-empty">Carregando denúncias...</p>}
+
+        {reports !== null && isContent && list.length === 0 && (
           <p className="mod-empty">{tab === 'pending' ? 'Nenhuma denúncia pendente. O Feed está em paz.' : 'Nada escondido no momento.'}</p>
         )}
 
-        {tab !== 'banned' && list.map((r) => {
+        {isContent && list.map((r) => {
           const key = `${r.kind}-${r.id}`;
           return (
             <article key={key} className={`mod-card hx-panel ${r.hidden ? 'is-hidden' : ''}`}>

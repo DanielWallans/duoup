@@ -140,3 +140,4 @@
   transition: background 0.2s ease;
 }
 .hx-report:hover { background: rgba(79, 214, 227, 0.1); }
+.hx-report { text-decoration: none; font-size: 0.9rem; }

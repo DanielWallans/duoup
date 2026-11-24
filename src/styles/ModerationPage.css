@@ -76,3 +76,15 @@
   .mod-actions .hx-button { flex: 1 1 100%; }
   .mod-banned .hx-button { margin-left: 0; width: 100%; }
 }
+
+/* aba de tickets ocupa mais largura */
+.mod.mod-wide { max-width: 1200px; }
+.mod-tab-alert {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  font-family: var(--font-ui);
+  font-size: 0.75rem !important;
+  font-weight: 700;
+  color: #fff !important;
+  background: var(--ember);
+}

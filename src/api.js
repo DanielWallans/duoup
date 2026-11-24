@@ -444,9 +444,9 @@ export const reviewDuo = (matchId, played, type = null) =>
 // ---------- Moderação (setup.sql, seção 8) ----------
 export const REPORT_REASONS = [
   { id: 'spam', label: 'Spam ou propaganda' },
-  { id: 'ofensa', label: 'Ofensa ou assédio' },
-  { id: 'odio', label: 'Discurso de ódio' },
-  { id: 'sexual', label: 'Conteúdo sexual' },
+  { id: 'ofensa', label: 'Ofensa, assédio ou ameaça' },
+  { id: 'odio', label: 'Racismo, ódio ou preconceito' },
+  { id: 'sexual', label: 'Pornografia ou conteúdo sexual' },
   { id: 'golpe', label: 'Golpe ou venda de conta' },
   { id: 'outro', label: 'Outro motivo' },
 ];
@@ -520,7 +520,7 @@ export async function unblockAll(myId) {
 export async function getNotifications(limit = 30) {
   const rows = check(await supabase
     .from('notifications')
-    .select(`id, kind, post_id, match_id, read_at, created_at, actor:profiles!notifications_actor_id_fkey(${MINI_PROFILE})`)
+    .select(`id, kind, post_id, match_id, ticket_id, read_at, created_at, actor:profiles!notifications_actor_id_fkey(${MINI_PROFILE})`)
     .order('created_at', { ascending: false })
     .limit(limit));
   return rows.map((n) => ({
@@ -528,6 +528,7 @@ export async function getNotifications(limit = 30) {
     kind: n.kind,
     postId: n.post_id,
     matchId: n.match_id,
+    ticketId: n.ticket_id,
     read: !!n.read_at,
     createdAt: n.created_at,
     actor: miniProfile(n.actor),
@@ -614,3 +615,130 @@ export async function getUnreadDmCounts() {
   return Object.fromEntries(rows.map((r) => [r.sender_id, r.unread]));
 }
 export const markDmRead = (friendId) => rpc('mark_dm_read', { p_friend: friendId });
+
+// ---------- Suporte: tickets (setup.sql, seção 12) ----------
+export const TICKET_CATEGORIES = [
+  { id: 'jogador', label: 'Denunciar jogador', hint: 'Ofensa, racismo, assédio, trapaça ou outra conduta de alguém.' },
+  { id: 'bug', label: 'Problema no site', hint: 'Algo não funcionou, travou ou ficou estranho.' },
+  { id: 'conta', label: 'Conta ou banimento', hint: 'Acesso, conta Riot, revisão de banimento.' },
+  { id: 'outro', label: 'Outro assunto', hint: 'Dúvidas, sugestões e o que não se encaixa acima.' },
+];
+export const PLAYER_REPORT_REASONS = [
+  { id: 'ofensa', label: 'Ofensa ou xingamento' },
+  { id: 'racismo', label: 'Racismo, ódio ou preconceito' },
+  { id: 'assedio', label: 'Assédio ou perseguição' },
+  { id: 'ameaca', label: 'Ameaça' },
+  { id: 'trapaca', label: 'Trapaça ou elo falso' },
+  { id: 'afk', label: 'AFK ou sabotagem no duo' },
+  { id: 'golpe', label: 'Golpe ou venda de conta' },
+  { id: 'outro', label: 'Outro motivo' },
+];
+export const TICKET_STATUS = {
+  aberto: 'Aberto',
+  em_analise: 'Em análise',
+  resolvido: 'Resolvido',
+  fechado: 'Fechado',
+};
+export const ticketCategoryLabel = (id) => TICKET_CATEGORIES.find((c) => c.id === id)?.label || id;
+export const playerReasonLabel = (id) => PLAYER_REPORT_REASONS.find((r) => r.id === id)?.label || id;
+
+const TICKET_BUCKET = 'ticket-images';
+const TICKET_SELECT = `id, user_id, category, subject, status, reason, page_url, sentry_event_id,
+  unread_by_user, unread_by_staff, created_at, updated_at,
+  author:profiles!tickets_user_id_fkey(${MINI_PROFILE}),
+  target:profiles!tickets_target_user_id_fkey(${MINI_PROFILE}, riot_game_name, riot_tag_line, banned_at)`;
+
+const mapTicket = (t) => ({
+  id: t.id,
+  userId: t.user_id,
+  category: t.category,
+  subject: t.subject,
+  status: t.status,
+  reason: t.reason,
+  pageUrl: t.page_url,
+  sentryEventId: t.sentry_event_id,
+  unreadByUser: t.unread_by_user,
+  unreadByStaff: t.unread_by_staff,
+  createdAt: t.created_at,
+  updatedAt: t.updated_at,
+  author: miniProfile(t.author),
+  target: t.target ? {
+    ...miniProfile(t.target),
+    riotId: t.target.riot_game_name ? `${t.target.riot_game_name}#${t.target.riot_tag_line}` : null,
+    banned: !!t.target.banned_at,
+  } : null,
+});
+
+// print do ticket: comprime como os do Feed e guarda na pasta privada do usuário
+export async function uploadTicketImage(userId, file) {
+  const { blob, ext } = await compressImage(file);
+  if (blob.size > 5 * 1024 * 1024) throw new Error('Imagem muito grande, mesmo depois de comprimida. Use uma de até 5 MB.');
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(TICKET_BUCKET).upload(path, blob, { contentType: blob.type || `image/${ext}` });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+// links temporários (1 hora) para ver os prints privados
+async function signTicketImages(paths) {
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.storage.from(TICKET_BUCKET).createSignedUrls(unique, 3600);
+  if (error) return {};
+  return Object.fromEntries((data || []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+}
+
+export async function createTicket({ category, subject, body, targetId, reason, imagePath, pageUrl, sentryEventId }) {
+  return rpc('create_ticket', {
+    p_category: category,
+    p_subject: subject,
+    p_body: body,
+    p_target: targetId || null,
+    p_reason: reason || null,
+    p_image: imagePath || null,
+    p_page_url: pageUrl || null,
+    p_sentry_event: sentryEventId || null,
+  });
+}
+
+export async function getMyTickets(myId) {
+  const rows = check(await supabase.from('tickets').select(TICKET_SELECT).eq('user_id', myId).order('updated_at', { ascending: false }));
+  return rows.map(mapTicket);
+}
+
+// painel do suporte: status = 'abertos' (aberto + em análise) | 'resolvido' | 'fechado' | 'todos'
+export async function getStaffTickets(status = 'abertos', category = null) {
+  let q = supabase.from('tickets').select(TICKET_SELECT).order('updated_at', { ascending: false }).limit(100);
+  if (status === 'abertos') q = q.in('status', ['aberto', 'em_analise']);
+  else if (status !== 'todos') q = q.eq('status', status);
+  if (category) q = q.eq('category', category);
+  return check(await q).map(mapTicket);
+}
+
+export async function getTicket(ticketId) {
+  const t = check(await supabase.from('tickets').select(TICKET_SELECT).eq('id', ticketId).maybeSingle());
+  if (!t) return null;
+  const msgs = check(await supabase
+    .from('ticket_messages')
+    .select(`id, author_id, is_staff, body, image_path, created_at, author:profiles!ticket_messages_author_id_fkey(${MINI_PROFILE})`)
+    .eq('ticket_id', ticketId)
+    .order('created_at', { ascending: true }));
+  const urls = await signTicketImages(msgs.map((m) => m.image_path));
+  return {
+    ...mapTicket(t),
+    messages: msgs.map((m) => ({
+      id: m.id,
+      authorId: m.author_id,
+      isStaff: m.is_staff,
+      body: m.body,
+      imageUrl: m.image_path ? urls[m.image_path] || null : null,
+      createdAt: m.created_at,
+      author: miniProfile(m.author),
+    })),
+  };
+}
+
+export const replyTicket = (ticketId, body, imagePath) => rpc('reply_ticket', { p_ticket: ticketId, p_body: body, p_image: imagePath || null });
+export const setTicketStatus = (ticketId, status) => rpc('set_ticket_status', { p_ticket: ticketId, p_status: status });
+export const closeMyTicket = (ticketId) => rpc('close_my_ticket', { p_ticket: ticketId });
+export const markTicketRead = (ticketId) => rpc('mark_ticket_read', { p_ticket: ticketId });

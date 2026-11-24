@@ -280,9 +280,12 @@ Deno.serve(async (req) => {
     // Exclui a conta do DuoUp: prints no Storage + login. O resto (perfil, posts, mensagens,
     // fila, avaliações, amizades) é apagado em cascata pelo banco.
     if (action === 'delete_account') {
-      const bucket = admin.storage.from('post-images');
-      const { data: files } = await bucket.list(userId, { limit: 1000 });
-      if (files?.length) await bucket.remove(files.map((f) => `${userId}/${f.name}`));
+      // prints do Feed e dos tickets de suporte
+      for (const name of ['post-images', 'ticket-images']) {
+        const bucket = admin.storage.from(name);
+        const { data: files } = await bucket.list(userId, { limit: 1000 });
+        if (files?.length) await bucket.remove(files.map((f) => `${userId}/${f.name}`));
+      }
       const { error } = await admin.auth.admin.deleteUser(userId);
       if (error) throw error;
       return json({ deleted: true });

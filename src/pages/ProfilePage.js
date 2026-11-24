@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaUserCheck, FaHourglassHalf, FaTimes, FaCommentDots, FaBan } from 'react-icons/fa';
+import { FaHeart, FaBrain, FaFistRaised, FaExclamationTriangle, FaRunning, FaEdit, FaUserPlus, FaUserCheck, FaHourglassHalf, FaTimes, FaCommentDots, FaBan, FaFlag } from 'react-icons/fa';
 import {
   getProfile, updateMyProfile, getFeedbackCounts, sendFeedback, setBlocked as saveBlocked, DEFAULT_AVATAR,
   sendFriendRequest, acceptFriendRequest, removeFriendship, getFriendshipStatus,
@@ -322,6 +322,11 @@ const ProfilePage = ({ user, onProfileChange }) => {
                   <button onClick={toggleBlock} disabled={blockBusy} className={`hx-button ghost pf-block ${isBlocked ? 'is-blocked' : ''}`}>
                     <FaBan /> {isBlocked ? 'Desbloquear' : 'Bloquear'}
                   </button>
+                )}
+                {user && (
+                  <Link to={`/suporte/novo?tipo=jogador&alvo=${userId}`} className="hx-button ghost pf-report" title="Denunciar ofensa, racismo, assédio, trapaça...">
+                    <FaFlag /> Denunciar
+                  </Link>
                 )}
               </>
             )}

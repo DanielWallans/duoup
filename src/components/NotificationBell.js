@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaBell, FaHeart, FaComment, FaUserPlus, FaUserCheck, FaUserFriends } from 'react-icons/fa';
+import { FaBell, FaHeart, FaComment, FaUserPlus, FaUserCheck, FaUserFriends, FaHeadset, FaShieldAlt } from 'react-icons/fa';
+import { LogoMark } from './Logo';
 import { supabase } from '../supabase';
 import { setTabCount } from '../tabBadge';
 import { getNotifications, markNotificationsRead, clearNotifications, timeAgo, DEFAULT_AVATAR } from '../api';
@@ -13,6 +14,12 @@ const KINDS = {
   friend_request: { icon: <FaUserPlus />, text: 'quer ser seu amigo', to: (n) => `/profile/${n.actor?.uid}` },
   friend_accepted: { icon: <FaUserCheck />, text: 'aceitou seu pedido de amizade', to: (n) => `/profile/${n.actor?.uid}` },
   duo_formed: { icon: <FaUserFriends />, text: 'formou um duo com você', to: (n) => `/profile/${n.actor?.uid}` },
+  // do suporte: aparecem como "Suporte DuoUp", nunca com o nick de quem moderou
+  ticket_reply: { icon: <FaHeadset />, staff: true, text: 'respondeu seu ticket', to: (n) => `/suporte/${n.ticketId}` },
+  ticket_status: { icon: <FaHeadset />, staff: true, text: 'atualizou o status do seu ticket', to: (n) => `/suporte/${n.ticketId}` },
+  ticket_new: { icon: <FaHeadset />, text: 'abriu um ticket no suporte', to: (n) => `/moderacao?ticket=${n.ticketId}` },
+  ticket_player_reply: { icon: <FaHeadset />, text: 'respondeu num ticket', to: (n) => `/moderacao?ticket=${n.ticketId}` },
+  report_resolved: { icon: <FaShieldAlt />, staff: true, text: 'analisou sua denúncia: o conteúdo foi removido. Obrigado!', to: () => '/home' },
 };
 
 // Sino do cabeçalho: notificações chegam na hora pelo Realtime (setup.sql, seção 10)
@@ -114,11 +121,11 @@ const NotificationBell = ({ user }) => {
                     <li key={n.id}>
                       <button className={`nb-item ${n.fresh ? 'fresh' : ''}`} onClick={() => go(n)}>
                         <span className="nb-avatar">
-                          <img src={n.actor?.avatarImageUrl || DEFAULT_AVATAR} alt="" />
+                          {k.staff ? <LogoMark size={38} /> : <img src={n.actor?.avatarImageUrl || DEFAULT_AVATAR} alt="" />}
                           <span className={`nb-kind k-${n.kind}`}>{k.icon}</span>
                         </span>
                         <span className="nb-text">
-                          <span><strong>{n.actor?.nickname || 'Alguém'}</strong> {k.text}</span>
+                          <span><strong>{k.staff ? 'Suporte DuoUp' : n.actor?.nickname || 'Alguém'}</strong> {k.text}</span>
                           <small>{timeAgo(n.createdAt)}</small>
                         </span>
                       </button>

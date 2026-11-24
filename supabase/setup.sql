@@ -20,6 +20,7 @@
 --   9. Painel de moderação (administradores e banimento)
 --  10. Notificações, histórico de duos e estatísticas da fila
 --  11. Mensagens privadas lidas e não lidas
+--  12. Suporte: tickets de denúncia e de ajuda
 -- #####################################################################
 
 
@@ -1174,7 +1175,28 @@ begin
   ), '[]'::jsonb);
 end $$;
 
--- esconde ou restaura um post ou comentário
+-- avisa quem denunciou que o conteúdo foi removido (uma vez por pessoa e por post)
+-- (a notificação "report_resolved" existe a partir da seção 12; antes dela, não faz nada)
+create or replace function public.mod_notify_reporters(p_kind text, p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare target_post bigint;
+begin
+  if to_regclass('public.notifications') is null then return; end if;
+  target_post := case when p_kind = 'post' then p_id else (select post_id from post_comments where id = p_id) end;
+  insert into notifications (user_id, kind, actor_id, post_id)
+  select distinct r.reporter_id, 'report_resolved', auth.uid(), target_post
+  from content_reports r
+  where ((p_kind = 'post' and r.post_id = p_id) or (p_kind = 'comment' and r.comment_id = p_id))
+    and not exists (
+      select 1 from notifications n
+      where n.user_id = r.reporter_id and n.kind = 'report_resolved' and n.post_id is not distinct from target_post
+    );
+exception when check_violation then
+  return; -- seção 12 ainda não rodada: o tipo de notificação não existe
+end $$;
+revoke execute on function public.mod_notify_reporters(text, bigint) from public, anon, authenticated;
+
+-- esconde ou restaura um post ou comentário; ao esconder, avisa quem denunciou
 create or replace function public.mod_set_hidden(p_kind text, p_id bigint, p_hidden boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -1186,6 +1208,7 @@ begin
   else
     raise exception 'Tipo inválido.';
   end if;
+  if p_hidden then perform mod_notify_reporters(p_kind, p_id); end if;
 end $$;
 
 -- descarta as denúncias de um conteúdo (tira ele da lista)
@@ -1193,6 +1216,10 @@ create or replace function public.mod_dismiss_reports(p_kind text, p_id bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform mod_require_admin();
+  if (p_kind = 'post' and exists (select 1 from posts where id = p_id and hidden))
+     or (p_kind = 'comment' and exists (select 1 from post_comments where id = p_id and hidden)) then
+    perform mod_notify_reporters(p_kind, p_id);
+  end if;
   if p_kind = 'post' then
     delete from content_reports where post_id = p_id;
   else
@@ -1447,3 +1474,210 @@ returns void language sql security definer set search_path = public as $$
   where recipient_id = auth.uid() and sender_id = p_friend and read_at is null;
 $$;
 grant execute on function public.mark_dm_read(uuid) to authenticated;
+
+-- #####################################################################
+-- 12. Suporte: tickets de denúncia e de ajuda
+--
+-- * O jogador abre um ticket (denunciar jogador, problema no site, conta
+--   ou banimento, outro) e conversa com o suporte até resolver.
+-- * Os administradores (tabela admins) veem todos, respondem e mudam o
+--   status. Cada resposta e cada mudança de status vira notificação.
+-- * Prints vão para o bucket privado "ticket-images": só o dono do ticket
+--   e os administradores conseguem abrir.
+-- * Quando a moderação esconde um post ou comentário denunciado, quem
+--   denunciou recebe uma notificação.
+-- #####################################################################
+
+create table if not exists public.tickets (
+  id              bigint generated always as identity primary key,
+  user_id         uuid   not null references public.profiles (id) on delete cascade,
+  category        text   not null check (category in ('jogador', 'bug', 'conta', 'outro')),
+  subject         text   not null check (char_length(subject) between 3 and 120),
+  status          text   not null default 'aberto' check (status in ('aberto', 'em_analise', 'resolvido', 'fechado')),
+  target_user_id  uuid   references public.profiles (id) on delete set null,
+  reason          text   check (reason in ('ofensa', 'racismo', 'assedio', 'ameaca', 'trapaca', 'afk', 'golpe', 'outro')),
+  page_url        text   check (char_length(page_url) <= 500),
+  sentry_event_id text   check (char_length(sentry_event_id) <= 64),
+  unread_by_user  boolean not null default false,
+  unread_by_staff boolean not null default true,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index if not exists tickets_user_idx   on public.tickets (user_id, updated_at desc);
+create index if not exists tickets_status_idx on public.tickets (status, updated_at desc);
+
+create table if not exists public.ticket_messages (
+  id         bigint generated always as identity primary key,
+  ticket_id  bigint not null references public.tickets (id) on delete cascade,
+  author_id  uuid   references public.profiles (id) on delete set null,
+  is_staff   boolean not null default false,
+  body       text   not null check (char_length(body) between 1 and 2000),
+  image_path text   check (char_length(image_path) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists ticket_messages_ticket_idx on public.ticket_messages (ticket_id, created_at);
+
+alter table public.tickets enable row level security;
+alter table public.ticket_messages enable row level security;
+
+drop policy if exists "tickets: dono ou admin" on public.tickets;
+create policy "tickets: dono ou admin" on public.tickets for select
+  using (auth.uid() = user_id or public.is_admin());
+drop policy if exists "ticket messages: dono ou admin" on public.ticket_messages;
+create policy "ticket messages: dono ou admin" on public.ticket_messages for select
+  using (exists (select 1 from public.tickets t where t.id = ticket_id and (t.user_id = auth.uid() or public.is_admin())));
+-- escrever só pelas funções abaixo
+grant select on public.tickets, public.ticket_messages to authenticated;
+grant all on public.tickets, public.ticket_messages to service_role;
+
+-- prints dos tickets: bucket privado, cada um na pasta do próprio id
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('ticket-images', 'ticket-images', false, 5242880, array['image/webp','image/jpeg','image/png','image/gif'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "ticket-images: enviar na minha pasta" on storage.objects;
+create policy "ticket-images: enviar na minha pasta" on storage.objects for insert to authenticated
+  with check (bucket_id = 'ticket-images' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "ticket-images: dono ou admin" on storage.objects;
+create policy "ticket-images: dono ou admin" on storage.objects for select to authenticated
+  using (bucket_id = 'ticket-images' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- notificações de ticket e de denúncia analisada
+alter table public.notifications add column if not exists ticket_id bigint references public.tickets (id) on delete cascade;
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('like', 'comment', 'friend_request', 'friend_accepted', 'duo_formed', 'ticket_reply', 'ticket_status', 'report_resolved',
+                  'ticket_new', 'ticket_player_reply'));
+
+-- avisa todos os administradores (menos quem fez a ação) sobre um ticket
+create or replace function public.notify_staff(p_kind text, p_actor uuid, p_ticket bigint)
+returns void language sql security definer set search_path = public as $$
+  insert into notifications (user_id, kind, actor_id, ticket_id)
+  select a.user_id, p_kind, p_actor, p_ticket from admins a where a.user_id <> p_actor;
+$$;
+revoke execute on function public.notify_staff(text, uuid, bigint) from public, anon, authenticated;
+
+-- o caminho do print precisa estar na pasta de quem envia
+create or replace function public.ticket_check_image(p_image text)
+returns text language plpgsql stable as $$
+begin
+  p_image := nullif(trim(p_image), '');
+  if p_image is not null and split_part(p_image, '/', 1) <> auth.uid()::text then
+    raise exception 'Print inválido.';
+  end if;
+  return p_image;
+end $$;
+
+-- abre um ticket com a primeira mensagem
+create or replace function public.create_ticket(
+  p_category text, p_subject text, p_body text,
+  p_target uuid default null, p_reason text default null,
+  p_image text default null, p_page_url text default null, p_sentry_event text default null
+) returns bigint language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); new_id bigint;
+begin
+  if uid is null then raise exception 'Entre na sua conta para abrir um ticket.'; end if;
+  if (select count(*) from tickets where user_id = uid and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'Você abriu muitos tickets na última hora. Responda nos que já estão abertos ou tente mais tarde.' using errcode = 'P0001';
+  end if;
+  if p_category = 'jogador' then
+    if p_target is null or p_reason is null then raise exception 'Escolha o jogador e o motivo da denúncia.'; end if;
+    if p_target = uid then raise exception 'Você não pode denunciar a própria conta.'; end if;
+  else
+    p_target := null; p_reason := null;
+  end if;
+  if char_length(trim(coalesce(p_body, ''))) < 10 then raise exception 'Conte um pouco mais do que aconteceu (pelo menos 10 caracteres).'; end if;
+
+  insert into tickets (user_id, category, subject, target_user_id, reason, page_url, sentry_event_id)
+  values (uid, p_category, left(trim(p_subject), 120), p_target, p_reason, left(p_page_url, 500), left(p_sentry_event, 64))
+  returning id into new_id;
+  insert into ticket_messages (ticket_id, author_id, is_staff, body, image_path)
+  values (new_id, uid, false, left(trim(p_body), 2000), ticket_check_image(p_image));
+  perform notify_staff('ticket_new', uid, new_id);
+  return new_id;
+end $$;
+
+-- responde num ticket (jogador ou suporte)
+create or replace function public.reply_ticket(p_ticket bigint, p_body text, p_image text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t tickets%rowtype; staff boolean := public.is_admin();
+begin
+  select * into t from tickets where id = p_ticket;
+  if not found or (t.user_id <> uid and not staff) then raise exception 'Ticket não encontrado.'; end if;
+  if t.status = 'fechado' then raise exception 'Este ticket está fechado. Abra um novo se precisar.'; end if;
+  if char_length(trim(coalesce(p_body, ''))) = 0 then raise exception 'Escreva uma mensagem.'; end if;
+
+  -- o suporte responde como suporte mesmo nos próprios tickets só se não for o dono
+  staff := staff and t.user_id <> uid;
+  insert into ticket_messages (ticket_id, author_id, is_staff, body, image_path)
+  values (t.id, uid, staff, left(trim(p_body), 2000), ticket_check_image(p_image));
+
+  if staff then
+    update tickets set
+      unread_by_user = true, unread_by_staff = false, updated_at = now(),
+      status = case when status = 'aberto' then 'em_analise' else status end
+    where id = t.id;
+    insert into notifications (user_id, kind, actor_id, ticket_id) values (t.user_id, 'ticket_reply', uid, t.id);
+  else
+    -- o jogador respondeu: volta para a fila do suporte (e reabre se estava resolvido)
+    update tickets set
+      unread_by_staff = true, updated_at = now(),
+      status = case when status = 'resolvido' then 'aberto' else status end
+    where id = t.id;
+    perform notify_staff('ticket_player_reply', uid, t.id);
+  end if;
+end $$;
+
+-- o suporte muda o status; o jogador recebe notificação
+create or replace function public.set_ticket_status(p_ticket bigint, p_status text)
+returns void language plpgsql security definer set search_path = public as $$
+declare t tickets%rowtype;
+begin
+  perform mod_require_admin();
+  if p_status not in ('aberto', 'em_analise', 'resolvido', 'fechado') then raise exception 'Status inválido.'; end if;
+  select * into t from tickets where id = p_ticket;
+  if not found then raise exception 'Ticket não encontrado.'; end if;
+  if t.status = p_status then return; end if;
+  update tickets set status = p_status, updated_at = now(), unread_by_user = true, unread_by_staff = false where id = t.id;
+  insert into notifications (user_id, kind, actor_id, ticket_id) values (t.user_id, 'ticket_status', auth.uid(), t.id);
+end $$;
+
+-- o jogador fecha o próprio ticket (já resolveu sozinho)
+create or replace function public.close_my_ticket(p_ticket bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update tickets set status = 'fechado', updated_at = now(), unread_by_staff = false
+  where id = p_ticket and user_id = auth.uid();
+end $$;
+
+-- marca como lido para quem está olhando
+create or replace function public.mark_ticket_read(p_ticket bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update tickets set unread_by_user = false where id = p_ticket and user_id = auth.uid() and unread_by_user;
+  if public.is_admin() then
+    update tickets set unread_by_staff = false where id = p_ticket and user_id <> auth.uid() and unread_by_staff;
+  end if;
+end $$;
+
+revoke execute on function public.ticket_check_image(text) from public, anon;
+grant execute on function public.ticket_check_image(text) to authenticated;
+grant execute on function public.create_ticket(text, text, text, uuid, text, text, text, text) to authenticated;
+grant execute on function public.reply_ticket(bigint, text, text) to authenticated;
+grant execute on function public.set_ticket_status(bigint, text) to authenticated;
+grant execute on function public.close_my_ticket(bigint) to authenticated;
+grant execute on function public.mark_ticket_read(bigint) to authenticated;
+
+-- tickets em tempo real (resposta chega na hora)
+do $$
+declare t text;
+begin
+  foreach t in array array['tickets', 'ticket_messages'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
