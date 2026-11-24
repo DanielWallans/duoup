@@ -168,3 +168,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 @media (max-width: 760px) {
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* carregamento de página (o arquivo da página ainda está chegando) */
+.page-loading { min-height: 60vh; display: grid; place-items: center; }
+.page-loading span {
+  width: 34px;
+  height: 38px;
+  border: 1px solid var(--gold);
+  background: radial-gradient(circle, rgba(79, 214, 227, 0.35), transparent 70%);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: page-loading-spin 1.2s ease-in-out infinite;
+}
+@keyframes page-loading-spin { 50% { transform: rotate(180deg) scale(0.8); opacity: 0.5; } }

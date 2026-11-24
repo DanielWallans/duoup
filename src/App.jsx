@@ -1,21 +1,44 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './supabase';
 import { getProfile, isAdmin } from './api';
 import { setSentryUser } from './sentry';
 
-// Páginas e Componentes
-import LandingPage from './pages/LandingPage';
-import HomePage from './pages/HomePage';
-import ProfilePage from './pages/ProfilePage';
-import QueuePage from './pages/QueuePage';
-import LegalPage from './pages/LegalPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import ModerationPage from './pages/ModerationPage';
-import SupportPage from './pages/SupportPage';
-import CreateProfile from './pages/CreateProfile';
-import SocialBar from './components/SocialBar';
-import DuoReviewPrompt from './components/DuoReviewPrompt';
+// Cada página vira um arquivo separado, baixado só quando a pessoa abre.
+// Assim a primeira visita (login ou Feed) carrega bem menos código.
+const pages = {
+  landing: () => import('./pages/LandingPage'),
+  home: () => import('./pages/HomePage'),
+  profile: () => import('./pages/ProfilePage'),
+  queue: () => import('./pages/QueuePage'),
+  legal: () => import('./pages/LegalPage'),
+  reset: () => import('./pages/ResetPasswordPage'),
+  moderation: () => import('./pages/ModerationPage'),
+  support: () => import('./pages/SupportPage'),
+  createProfile: () => import('./pages/CreateProfile'),
+};
+const LandingPage = lazy(pages.landing);
+const HomePage = lazy(pages.home);
+const ProfilePage = lazy(pages.profile);
+const QueuePage = lazy(pages.queue);
+const LegalPage = lazy(pages.legal);
+const ResetPasswordPage = lazy(pages.reset);
+const ModerationPage = lazy(pages.moderation);
+const SupportPage = lazy(pages.support);
+const CreateProfile = lazy(pages.createProfile);
+// barra social e avaliação do duo só existem para quem está logado
+const SocialBar = lazy(() => import('./components/SocialBar'));
+const DuoReviewPrompt = lazy(() => import('./components/DuoReviewPrompt'));
+
+// Depois que a página abre, baixa as outras em segundo plano (sem atrapalhar),
+// para que trocar de página continue instantâneo.
+const prefetchPages = (loggedIn) => {
+  const list = loggedIn
+    ? [pages.home, pages.queue, pages.profile, pages.support]
+    : [pages.home, pages.legal, pages.reset];
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+  idle(() => list.forEach((load) => load().catch(() => {})));
+};
 import RiftBackground from './components/RiftBackground';
 import PageGates from './components/PageGates';
 import { DialogHost } from './components/Dialog';
@@ -36,7 +59,9 @@ const ProtectedRoute = ({ user, children }) => {
   return children;
 };
 
-const gated = (el) => <PageGates>{el}</PageGates>;
+// enquanto o arquivo da página chega, mostra um carregamento discreto dentro dos portões
+const PageLoading = () => <div className="page-loading" role="status" aria-label="Carregando"><span /></div>;
+const gated = (el) => <PageGates><Suspense fallback={<PageLoading />}>{el}</Suspense></PageGates>;
 
 // As rotas ficam dentro do AnimatePresence para a página antiga "sair" antes da nova entrar
 const AnimatedRoutes = ({ user, refreshUser }) => {
@@ -114,6 +139,11 @@ function App() {
     await loadUser(data.session);
   }, [loadUser]);
 
+  const loggedIn = !!user?.nickname;
+  useEffect(() => {
+    if (!loading) prefetchPages(loggedIn);
+  }, [loading, loggedIn]);
+
   if (loading) {
     return <div className="loading-screen">Carregando DuoUp...</div>;
   }
@@ -129,8 +159,12 @@ function App() {
         <RiftBackground />
         <AnimatedRoutes user={user} refreshUser={refreshUser} />
 
-        {user && user.nickname && <SocialBar user={user} />}
-        {user && user.nickname && <DuoReviewPrompt user={user} />}
+        {user && user.nickname && (
+          <Suspense fallback={null}>
+            <SocialBar user={user} />
+            <DuoReviewPrompt user={user} />
+          </Suspense>
+        )}
       </div>
     </Router>
   );
