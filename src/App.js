@@ -81,6 +81,7 @@ function App() {
     try {
       const [profile, admin] = await Promise.all([getProfile(session.user.id), isAdmin()]);
       setUser({ ...(profile || {}), uid: session.user.id, email: session.user.email, isAdmin: admin });
+      setSentryUser(session.user.id, profile?.nickname);
     } catch (err) {
       console.error('Erro ao carregar perfil:', err);
       setUser({ uid: session.user.id, email: session.user.email });

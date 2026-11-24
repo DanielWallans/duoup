@@ -40,7 +40,8 @@ export function initSentry() {
         if (event.message) event.message = scrub(event.message);
         event.exception?.values?.forEach((v) => { v.value = scrub(v.value); });
         if (event.request?.url) event.request.url = scrub(event.request.url);
-        if (event.user) event.user = { id: event.user.id }; // nunca e-mail nem IP
+        // só id e nickname: nunca e-mail nem IP
+        if (event.user) event.user = { id: event.user.id, ...(event.user.username ? { username: event.user.username } : {}) };
         return event;
       },
       beforeBreadcrumb(crumb) {
@@ -63,13 +64,20 @@ export async function sendProblemReport({ message, image }) {
   const S = await initSentry();
   if (!S) throw new Error('Não foi possível enviar agora. Verifique a conexão ou desative o bloqueador de anúncios e tente de novo.');
   const hint = image ? { attachments: [{ filename: image.name, data: image.data, contentType: image.type }] } : undefined;
-  S.captureFeedback({ message: message.trim(), url: window.location.href, associatedEventId: S.lastEventId() }, hint);
+  S.captureFeedback({
+    message: message.trim(),
+    name: currentNickname || undefined, // aparece no lugar de "Anonymous User"
+    url: window.location.href,
+    associatedEventId: S.lastEventId(),
+  }, hint);
 }
 
-// identifica só pelo id, para agrupar erros do mesmo jogador
-export function setSentryUser(uid) {
+// identifica pelo id e pelo nickname (público no DuoUp), nunca pelo e-mail
+let currentNickname = null;
+export function setSentryUser(uid, nickname) {
   if (!dsn) return;
-  const u = uid ? { id: uid } : null;
+  currentNickname = uid ? nickname || null : null;
+  const u = uid ? { id: uid, ...(nickname ? { username: nickname } : {}) } : null;
   if (sentry) sentry.setUser(u); else pendingUser = u;
 }
 

@@ -54,7 +54,7 @@ const Privacy = () => (
       <li>Datas de criação de conta, posts e mensagens.</li>
       <li>
         Registros de erro: quando algo quebra no site, enviamos ao <strong>Sentry</strong> a mensagem do erro, a página,
-        o navegador, o sistema e o identificador interno da sua conta. Não enviamos seu e-mail nem o seu endereço IP.
+        o navegador, o sistema, o identificador interno da sua conta e o seu nickname. Não enviamos seu e-mail nem o seu endereço IP.
       </li>
       <li>Relatos de problema: o texto e o print que você mandar em "Reportar problema", junto com os registros de erro daquele momento.</li>
     </ul>
