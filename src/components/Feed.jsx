@@ -33,7 +33,10 @@ const Author = ({ author, createdAt }) => (
 );
 
 // ---------------------------------------------------------------- denúncia
-const ReportDialog = ({ target, onClose }) => {
+const REPORT_KIND_LABEL = { post: 'post', comment: 'comentário', message: 'mensagem' };
+
+// usado também pelo chat geral (kind "message")
+export const ReportDialog = ({ target, onClose }) => {
   const [reason, setReason] = useState(null);
   const [details, setDetails] = useState('');
   const [sending, setSending] = useState(false);
@@ -50,7 +53,7 @@ const ReportDialog = ({ target, onClose }) => {
     setSending(true);
     try {
       await reportContent(target.kind, target.id, reason, details);
-      toast.success('Denúncia enviada. Obrigado por manter o Feed limpo.');
+      toast.success('Denúncia enviada. Obrigado por manter o DuoUp limpo.');
       onClose();
     } catch (err) {
       toast.error(err.message || 'Não foi possível enviar a denúncia.');
@@ -72,8 +75,8 @@ const ReportDialog = ({ target, onClose }) => {
         exit={{ y: 24, opacity: 0 }}
         transition={{ duration: 0.3, ease: EASE }}
       >
-        <h3 id="fd-report-title">Denunciar {target.kind === 'post' ? 'post' : 'comentário'}</h3>
-        <p className="fd-muted">Com 3 denúncias de pessoas diferentes, o conteúdo sai do Feed.</p>
+        <h3 id="fd-report-title">Denunciar {REPORT_KIND_LABEL[target.kind] || 'conteúdo'}</h3>
+        <p className="fd-muted">Com 3 denúncias de pessoas diferentes, o conteúdo sai do ar até a moderação analisar.</p>
         <div className="fd-reasons" role="radiogroup">
           {REPORT_REASONS.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className={`fd-reason ${reason === r.id ? 'on' : ''}`} onClick={() => setReason(r.id)}>

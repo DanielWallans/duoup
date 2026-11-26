@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FaReply, FaThumbsUp, FaHeart, FaLaughSquint, FaThumbsDown } from 'react-icons/fa';
+import { FaReply, FaFlag, FaThumbsUp, FaHeart, FaLaughSquint, FaThumbsDown } from 'react-icons/fa';
 import Burst from './Burst';
 import { DEFAULT_AVATAR } from '../api';
 import '../styles/ChatMessage.css';
@@ -38,7 +38,7 @@ const ReactionButton = ({ reaction, active, onClick, className, children }) => {
   );
 };
 
-const ChatMessage = ({ message, currentUser, onUserClick, onReactionClick, onReply }) => {
+const ChatMessage = ({ message, currentUser, onUserClick, onReactionClick, onReply, onReport }) => {
   const isSentByCurrentUser = currentUser && message.user.uid === currentUser.uid;
   const [showPicker, setShowPicker] = useState(false);
   const [tooltip, setTooltip] = useState({ visible: false, reactors: [] });
@@ -81,9 +81,14 @@ const ChatMessage = ({ message, currentUser, onUserClick, onReactionClick, onRep
             {REACTIONS.map((r) => (
               <ReactionButton key={r.key} reaction={r} className="emoji-option" active={userHasReacted(r.key)} onClick={() => onReactionClick(message.id, r.key)} />
             ))}
-            <button className="reply-button" onClick={() => onReply(message)}>
+            <button className="reply-button" onClick={() => onReply(message)} aria-label="Responder" title="Responder">
               <FaReply />
             </button>
+            {!isSentByCurrentUser && onReport && (
+              <button className="reply-button report-button" onClick={() => onReport(message)} aria-label="Denunciar mensagem" title="Denunciar">
+                <FaFlag />
+              </button>
+            )}
           </div>
         )}
 

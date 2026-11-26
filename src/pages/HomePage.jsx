@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Header from '../components/Header';
 import ChatMessage from '../components/ChatMessage';
 import UserPopover from '../components/UserPopover';
-import Feed from '../components/Feed';
+import Feed, { ReportDialog } from '../components/Feed';
 import HomeSidebar from '../components/HomeSidebar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaPaperPlane, FaTimes } from 'react-icons/fa';
@@ -23,6 +23,7 @@ const HomePage = ({ user }) => {
   const messageFeedRef = useRef(null);
   const [popover, setPopover] = useState({ visible: false, userData: null, position: { x: 0, y: 0 } });
   const [replyingTo, setReplyingTo] = useState(null);
+  const [reporting, setReporting] = useState(null); // { kind: 'message', id }
   const blocked = useBlocked(user?.uid);
 
   const loadMessages = useCallback(async () => {
@@ -124,6 +125,7 @@ const HomePage = ({ user }) => {
                   onUserClick={handleUserClick}
                   onReactionClick={handleReaction}
                   onReply={handleSetReply}
+                  onReport={user ? (m) => setReporting({ kind: 'message', id: m.id }) : null}
                 />
               ))}
             </AnimatePresence>
@@ -155,6 +157,7 @@ const HomePage = ({ user }) => {
         )}
         </section>
       </main>
+      <AnimatePresence>{reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}</AnimatePresence>
       <AnimatePresence>
         {popover.visible && (
           <UserPopover user={popover.userData} position={popover.position} onClose={closePopover} onAddFriend={handleAddFriend} />

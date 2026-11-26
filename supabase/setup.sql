@@ -1849,3 +1849,160 @@ end $$;
 drop trigger if exists profiles_decline_on_ban on public.profiles;
 create trigger profiles_decline_on_ban after update of banned_at on public.profiles
   for each row execute function public.decline_open_match_on_ban();
+
+-- #####################################################################
+-- 14. Denúncia de mensagens do chat geral
+--
+-- * As denúncias do Feed (post e comentário) passam a valer também para
+--   mensagens do chat geral ('message'). 3 denúncias escondem a mensagem.
+-- * A moderação vê as mensagens denunciadas no mesmo painel e pode
+--   esconder, restaurar ou descartar.
+-- * Redefine report_content, mod_reports, mod_notify_reporters,
+--   mod_set_hidden e mod_dismiss_reports (seção 9).
+-- #####################################################################
+
+alter table public.general_messages add column if not exists hidden boolean not null default false;
+
+-- mensagem escondida continua visível só para o autor
+drop policy if exists "general: leitura pública" on public.general_messages;
+create policy "general: leitura pública" on public.general_messages
+  for select using (not hidden or auth.uid() = user_id);
+
+alter table public.content_reports add column if not exists message_id bigint references public.general_messages (id) on delete cascade;
+alter table public.content_reports drop constraint if exists content_reports_check;
+alter table public.content_reports drop constraint if exists content_reports_one_target;
+alter table public.content_reports add constraint content_reports_one_target
+  check (num_nonnulls(post_id, comment_id, message_id) = 1);
+create unique index if not exists content_reports_message_uq on public.content_reports (reporter_id, message_id) where message_id is not null;
+
+create or replace function public.report_content(p_kind text, p_id bigint, p_reason text, p_details text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid    uuid := auth.uid();
+  author uuid;
+  total  int;
+begin
+  if uid is null then raise exception 'Entre na sua conta para denunciar.'; end if;
+
+  if p_kind = 'post' then
+    select user_id into author from posts where id = p_id;
+  elsif p_kind = 'comment' then
+    select user_id into author from post_comments where id = p_id;
+  elsif p_kind = 'message' then
+    select user_id into author from general_messages where id = p_id;
+  else
+    raise exception 'Tipo inválido.';
+  end if;
+  if author is null then raise exception 'Este conteúdo não existe mais.'; end if;
+  if author = uid then raise exception 'Você não pode denunciar o próprio conteúdo.'; end if;
+
+  insert into content_reports (reporter_id, post_id, comment_id, message_id, reason, details)
+  values (uid,
+          case when p_kind = 'post' then p_id end,
+          case when p_kind = 'comment' then p_id end,
+          case when p_kind = 'message' then p_id end,
+          p_reason, nullif(trim(p_details), ''))
+  on conflict do nothing;
+
+  if p_kind = 'post' then
+    select count(*) into total from content_reports where post_id = p_id;
+    if total >= 3 then update posts set hidden = true where id = p_id; end if;
+  elsif p_kind = 'comment' then
+    select count(*) into total from content_reports where comment_id = p_id;
+    if total >= 3 then update post_comments set hidden = true where id = p_id; end if;
+  else
+    select count(*) into total from content_reports where message_id = p_id;
+    if total >= 3 then update general_messages set hidden = true where id = p_id; end if;
+  end if;
+end $$;
+grant execute on function public.report_content(text, bigint, text, text) to authenticated;
+
+create or replace function public.mod_reports()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare result jsonb;
+begin
+  perform mod_require_admin();
+  select coalesce(jsonb_agg(item order by last_at desc), '[]'::jsonb) into result
+  from (
+    select max(r.created_at) as last_at, jsonb_build_object(
+      'kind',       case when r.post_id is not null then 'post' when r.comment_id is not null then 'comment' else 'message' end,
+      'id',         coalesce(r.post_id, r.comment_id, r.message_id),
+      'post_id',    coalesce(r.post_id, c.post_id),
+      'body',       coalesce(p.body, c.body, g.text),
+      'images',     coalesce(to_jsonb(p.images), '[]'::jsonb),
+      'hidden',     coalesce(p.hidden, c.hidden, g.hidden),
+      'created_at', coalesce(p.created_at, c.created_at, g.created_at),
+      'author',     jsonb_build_object('id', a.id, 'nickname', a.nickname, 'avatar_url', a.avatar_url, 'profile_icon_id', a.profile_icon_id, 'riot_verified', a.riot_verified, 'banned', a.banned_at is not null),
+      'count',      count(*),
+      'reasons',    jsonb_agg(distinct r.reason),
+      'details',    coalesce(jsonb_agg(r.details) filter (where r.details is not null), '[]'::jsonb),
+      'last_at',    max(r.created_at)
+    ) as item
+    from content_reports r
+    left join posts p            on p.id = r.post_id
+    left join post_comments c    on c.id = r.comment_id
+    left join general_messages g on g.id = r.message_id
+    join profiles a              on a.id = coalesce(p.user_id, c.user_id, g.user_id)
+    group by r.post_id, r.comment_id, r.message_id, c.post_id, p.body, c.body, g.text, p.images, p.hidden, c.hidden, g.hidden,
+             p.created_at, c.created_at, g.created_at, a.id, a.nickname, a.avatar_url, a.profile_icon_id, a.riot_verified, a.banned_at
+  ) s;
+  return result;
+end $$;
+
+create or replace function public.mod_notify_reporters(p_kind text, p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare target_post bigint;
+begin
+  if to_regclass('public.notifications') is null then return; end if;
+  target_post := case when p_kind = 'post' then p_id
+                      when p_kind = 'comment' then (select post_id from post_comments where id = p_id) end;
+  insert into notifications (user_id, kind, actor_id, post_id)
+  select distinct r.reporter_id, 'report_resolved', auth.uid(), target_post
+  from content_reports r
+  where ((p_kind = 'post' and r.post_id = p_id) or (p_kind = 'comment' and r.comment_id = p_id) or (p_kind = 'message' and r.message_id = p_id))
+    and (target_post is null or not exists (
+      select 1 from notifications n
+      where n.user_id = r.reporter_id and n.kind = 'report_resolved' and n.post_id = target_post
+    ));
+exception when check_violation then
+  return;
+end $$;
+revoke execute on function public.mod_notify_reporters(text, bigint) from public, anon, authenticated;
+
+create or replace function public.mod_set_hidden(p_kind text, p_id bigint, p_hidden boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  if p_kind = 'post' then
+    update posts set hidden = p_hidden where id = p_id;
+  elsif p_kind = 'comment' then
+    update post_comments set hidden = p_hidden where id = p_id;
+  elsif p_kind = 'message' then
+    update general_messages set hidden = p_hidden where id = p_id;
+  else
+    raise exception 'Tipo inválido.';
+  end if;
+  if p_hidden then perform mod_notify_reporters(p_kind, p_id); end if;
+end $$;
+
+create or replace function public.mod_dismiss_reports(p_kind text, p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform mod_require_admin();
+  if (p_kind = 'post' and exists (select 1 from posts where id = p_id and hidden))
+     or (p_kind = 'comment' and exists (select 1 from post_comments where id = p_id and hidden))
+     or (p_kind = 'message' and exists (select 1 from general_messages where id = p_id and hidden)) then
+    perform mod_notify_reporters(p_kind, p_id);
+  end if;
+  if p_kind = 'post' then
+    delete from content_reports where post_id = p_id;
+  elsif p_kind = 'comment' then
+    delete from content_reports where comment_id = p_id;
+  else
+    delete from content_reports where message_id = p_id;
+  end if;
+end $$;
+
+grant execute on function public.mod_reports()                         to authenticated;
+grant execute on function public.mod_set_hidden(text, bigint, boolean) to authenticated;
+grant execute on function public.mod_dismiss_reports(text, bigint)     to authenticated;

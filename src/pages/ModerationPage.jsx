@@ -133,7 +133,7 @@ const ModerationPage = ({ user }) => {
                   <span>{r.author.nickname}</span>
                 </Link>
                 {r.author.banned && <span className="mod-badge ember">Banido</span>}
-                <span className="mod-badge">{r.kind === 'post' ? 'Post' : 'Comentário'}</span>
+                <span className="mod-badge">{{ post: 'Post', comment: 'Comentário', message: 'Chat geral' }[r.kind] || r.kind}</span>
                 {r.hidden && <span className="mod-badge dim">Escondido</span>}
                 <time>{when(r.createdAt)}</time>
               </header>
