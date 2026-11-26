@@ -4,17 +4,17 @@ import Header from '../components/Header';
 import ChatMessage from '../components/ChatMessage';
 import UserPopover from '../components/UserPopover';
 import Feed from '../components/Feed';
+import HomeSidebar from '../components/HomeSidebar';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaPaperPlane, FaCircle, FaTimes } from 'react-icons/fa';
+import { FaPaperPlane, FaTimes } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { supabase } from '../supabase';
-import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, DEFAULT_AVATAR, friendlyError } from '../api';
+import { getGeneralMessages, sendGeneralMessage, toggleReaction, sendFriendRequest, friendlyError } from '../api';
 import useBlocked from '../useBlocked';
 import '../styles/HomePage.css';
 
 const HomePage = ({ user }) => {
   const [messages, setMessages] = useState([]);
-  const [onlineUsers, setOnlineUsers] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [tab, setTab] = useState('feed');
   const [searchParams] = useSearchParams();
@@ -43,30 +43,6 @@ const HomePage = ({ user }) => {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [loadMessages]);
-
-  // Jogadores online de verdade (Supabase Presence)
-  useEffect(() => {
-    const channel = supabase.channel('online-users', { config: { presence: { key: user?.uid || `visitante-${Math.random()}` } } });
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
-        const list = Object.values(state)
-          .map(entries => entries[0])
-          .filter(p => p && p.uid && p.uid !== user?.uid);
-        setOnlineUsers(list);
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED' && user?.nickname) {
-          await channel.track({
-            uid: user.uid,
-            nickname: user.nickname,
-            avatarUrl: user.avatarImageUrl || DEFAULT_AVATAR,
-            eloSoloQ: user.eloSoloQ || 'Unranked',
-          });
-        }
-      });
-    return () => { supabase.removeChannel(channel); };
-  }, [user?.uid, user?.nickname, user?.avatarImageUrl, user?.eloSoloQ]);
 
   useEffect(() => {
     if (messageFeedRef.current) {
@@ -124,21 +100,7 @@ const HomePage = ({ user }) => {
     <div className="home-page-terminal">
       <Header user={user} />
       <main className="terminal-layout">
-        <div className="online-users-panel">
-          <h2 className="panel-title">Online agora: {onlineUsers.length}</h2>
-          <div className="user-list">
-            {onlineUsers.map(onlineUser => (
-              <div className="user-list-item" key={onlineUser.uid} onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                handleUserClick(onlineUser, { x: rect.right + 5, y: rect.top });
-              }}>
-                <img src={onlineUser.avatarUrl || DEFAULT_AVATAR} alt={onlineUser.nickname} />
-                <span>{onlineUser.nickname}</span>
-                <FaCircle className="status-indicator online" />
-              </div>
-            ))}
-          </div>
-        </div>
+        <HomeSidebar user={user} />
         <section className="taverna-center">
         <div className="taverna-tabs" role="tablist" aria-label="Feed e chat geral">
           {[['feed', 'Feed'], ['chat', 'Chat geral']].map(([id, label]) => (

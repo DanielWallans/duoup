@@ -201,8 +201,9 @@ const mapGeneralMessage = (m) => ({
   user: {
     uid: m.author?.id,
     nickname: m.author?.nickname || 'Jogador',
-    eloSoloQ: m.author?.elo_solo || 'Unranked',
-    avatarUrl: m.author?.avatar_url || DEFAULT_AVATAR,
+    // perfil vinculado à Riot usa o ícone e o elo da conta
+    eloSoloQ: (m.author && mapAuthor(m.author).eloSoloQ) || 'Unranked',
+    avatarUrl: (m.author && mapAuthor(m.author).avatarImageUrl) || DEFAULT_AVATAR,
   },
   replyingTo: m.parent
     ? { originalMessageId: m.parent.id, originalSenderNickname: m.parent.author?.nickname, originalMessageText: m.parent.text }
@@ -218,7 +219,7 @@ export async function getGeneralMessages(limit = 50) {
     await supabase
       .from('general_messages')
       .select(`id, text, created_at,
-        author:profiles!general_messages_user_id_fkey(id, nickname, elo_solo, avatar_url),
+        author:profiles!general_messages_user_id_fkey(id, nickname, elo_solo, avatar_url, riot_verified, profile_icon_id, rank_solo),
         parent:reply_to(id, text, author:profiles!general_messages_user_id_fkey(nickname)),
         message_reactions(emoji, user_id, profiles(nickname))`)
       .order('created_at', { ascending: false })
